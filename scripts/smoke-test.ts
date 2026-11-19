@@ -10,7 +10,13 @@ const baseAnswers: Answers = {
   interestRatePercent: 4.5,
   marriage: { married: true, registered: true, yearsSinceMarriage: 2 },
   children: { hasChildren: true, count: 1, hasChildUnder2: true },
-  targetProperty: { hasTarget: false, priceWon: 0, isGapInvestment: false, expectedJeonseDepositWon: 0 },
+  targetProperty: {
+    hasTarget: false,
+    transactionType: "purchase",
+    priceWon: 0,
+    isGapInvestment: false,
+    expectedJeonseDepositWon: 0,
+  },
 };
 
 type Case = { name: string; answers: Answers };
@@ -77,14 +83,26 @@ const cases: Case[] = [
     name: "목표 매물 있음 (저렴해서 가능할 것)",
     answers: {
       ...baseAnswers,
-      targetProperty: { hasTarget: true, priceWon: 400_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 },
+      targetProperty: {
+        hasTarget: true,
+        transactionType: "purchase",
+        priceWon: 400_000_000,
+        isGapInvestment: false,
+        expectedJeonseDepositWon: 0,
+      },
     },
   },
   {
     name: "목표 매물 있음 (비싸서 불가할 것, 부족자본 나와야 함)",
     answers: {
       ...baseAnswers,
-      targetProperty: { hasTarget: true, priceWon: 2_000_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 },
+      targetProperty: {
+        hasTarget: true,
+        transactionType: "purchase",
+        priceWon: 2_000_000_000,
+        isGapInvestment: false,
+        expectedJeonseDepositWon: 0,
+      },
     },
   },
   {
@@ -93,9 +111,64 @@ const cases: Case[] = [
       ...baseAnswers,
       targetProperty: {
         hasTarget: true,
+        transactionType: "purchase",
         priceWon: 500_000_000,
         isGapInvestment: true,
         expectedJeonseDepositWon: 350_000_000,
+      },
+    },
+  },
+  {
+    name: "전세 희망 (무주택, 자산 충분 → 가능할 것)",
+    answers: {
+      ...baseAnswers,
+      targetProperty: {
+        hasTarget: true,
+        transactionType: "jeonse",
+        priceWon: 400_000_000,
+        isGapInvestment: false,
+        expectedJeonseDepositWon: 0,
+      },
+    },
+  },
+  {
+    name: "전세 희망 (자산 적음 → 불가, 부족자본 나와야 함)",
+    answers: {
+      ...baseAnswers,
+      assetsWon: 10_000_000,
+      targetProperty: {
+        hasTarget: true,
+        transactionType: "jeonse",
+        priceWon: 400_000_000,
+        isGapInvestment: false,
+        expectedJeonseDepositWon: 0,
+      },
+    },
+  },
+  {
+    name: "전세 희망 (다주택자 → 자격 자체가 안 됨)",
+    answers: {
+      ...baseAnswers,
+      housingStatus: "multiple",
+      targetProperty: {
+        hasTarget: true,
+        transactionType: "jeonse",
+        priceWon: 400_000_000,
+        isGapInvestment: false,
+        expectedJeonseDepositWon: 0,
+      },
+    },
+  },
+  {
+    name: "전세 희망 (임차보증금 상한 초과 → 자격 자체가 안 됨)",
+    answers: {
+      ...baseAnswers,
+      targetProperty: {
+        hasTarget: true,
+        transactionType: "jeonse",
+        priceWon: 800_000_000, // 수도권 상한 7억 초과
+        isGapInvestment: false,
+        expectedJeonseDepositWon: 0,
       },
     },
   },
@@ -110,7 +183,8 @@ for (const c of cases) {
       console.log(`[OK] ${c.name} -> BLOCKED: ${result.reason}`);
       continue;
     }
-    const { breakdown, estimatedAffordableRangeWon, recommendations, targetPropertyResult } = result;
+    const { breakdown, estimatedAffordableRangeWon, recommendations, targetPurchaseResult, targetJeonseResult } =
+      result;
 
     if (!Number.isFinite(breakdown.finalLimitWon) || breakdown.finalLimitWon < 0) {
       throw new Error(`finalLimitWon 비정상 값: ${breakdown.finalLimitWon}`);
@@ -127,8 +201,8 @@ for (const c of cases) {
     }
 
     let targetInfo = "";
-    if (targetPropertyResult) {
-      const cb = targetPropertyResult.costBreakdown;
+    if (targetPurchaseResult) {
+      const cb = targetPurchaseResult.costBreakdown;
       const allFinite = [
         cb.requiredEquityWon,
         cb.loanWon,
@@ -138,20 +212,46 @@ for (const c of cases) {
         cb.movingCostWon,
         cb.miscCostWon,
         cb.totalCashNeededWon,
-        targetPropertyResult.shortfallWon,
+        targetPurchaseResult.shortfallWon,
       ].every((n) => Number.isFinite(n) && n >= 0);
       if (!allFinite) {
-        throw new Error(`targetPropertyResult 비정상 값: ${JSON.stringify(targetPropertyResult)}`);
+        throw new Error(`targetPurchaseResult 비정상 값: ${JSON.stringify(targetPurchaseResult)}`);
       }
-      if (targetPropertyResult.feasible && targetPropertyResult.shortfallWon !== 0) {
+      if (targetPurchaseResult.feasible && targetPurchaseResult.shortfallWon !== 0) {
         throw new Error("feasible=true인데 shortfallWon이 0이 아님");
       }
-      if (!targetPropertyResult.feasible && targetPropertyResult.shortfallWon <= 0) {
+      if (!targetPurchaseResult.feasible && targetPurchaseResult.shortfallWon <= 0) {
         throw new Error("feasible=false인데 shortfallWon이 0 이하");
       }
       targetInfo =
-        `, 목표매물=${targetPropertyResult.feasible ? "가능" : "불가"}` +
-        (targetPropertyResult.feasible ? "" : `(부족 ${Math.round(targetPropertyResult.shortfallWon / 10000)}만원)`);
+        `, 목표매물=${targetPurchaseResult.feasible ? "가능" : "불가"}` +
+        (targetPurchaseResult.feasible ? "" : `(부족 ${Math.round(targetPurchaseResult.shortfallWon / 10000)}만원)`);
+    }
+
+    if (targetJeonseResult) {
+      const cb = targetJeonseResult.costBreakdown;
+      if (!targetJeonseResult.eligible) {
+        if (!targetJeonseResult.ineligibleReason) {
+          throw new Error("eligible=false인데 ineligibleReason이 없음");
+        }
+        targetInfo = `, 전세=자격없음(${targetJeonseResult.ineligibleReason})`;
+      } else {
+        const allFinite = [cb.guaranteeLoanWon, cb.requiredEquityWon, targetJeonseResult.shortfallWon].every(
+          (n) => Number.isFinite(n) && n >= 0
+        );
+        if (!allFinite) {
+          throw new Error(`targetJeonseResult 비정상 값: ${JSON.stringify(targetJeonseResult)}`);
+        }
+        if (targetJeonseResult.feasible && targetJeonseResult.shortfallWon !== 0) {
+          throw new Error("전세 feasible=true인데 shortfallWon이 0이 아님");
+        }
+        if (!targetJeonseResult.feasible && targetJeonseResult.shortfallWon <= 0) {
+          throw new Error("전세 feasible=false인데 shortfallWon이 0 이하");
+        }
+        targetInfo =
+          `, 전세=${targetJeonseResult.feasible ? "가능" : "불가"}` +
+          (targetJeonseResult.feasible ? "" : `(부족 ${Math.round(targetJeonseResult.shortfallWon / 10000)}만원)`);
+      }
     }
 
     console.log(

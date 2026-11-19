@@ -298,3 +298,64 @@ export function getBrokerageFeeWon(priceWon: number): number {
  */
 export const ESTIMATED_MOVING_COST_WON = 1_500_000;
 export const ESTIMATED_MISC_COST_WON = 1_000_000; // 법무사 보수, 국민주택채권, 인지세 등 합산 추정
+
+/**
+ * 출처: 한국주택금융공사(HF) 공식 홈페이지 "일반전세자금보증" 상품 안내
+ * (hf.go.kr/ko/sub02/sub02_01_02.do, 2026-11-19 직접 확인).
+ *
+ * - 자격: 본인+배우자 합산 주택보유수 1주택 이내(다주택자는 대상 자체가 아님).
+ *   임차보증금이 수도권(서울·경기·인천) 7억원 이하, 그 외 지역 5억원 이하.
+ * - 보증비율: 대출금액의 90%(수도권·규제지역은 80%) — 이건 은행이 떠안는 리스크 비율이라
+ *   차주의 한도 자체를 바로 정하는 수치는 아니라서 아래 한도식에는 직접 쓰지 않습니다.
+ * - 보증한도: 아래 ①②③ 중 가장 작은 금액. 수도권·규제지역은 그 결과의 8/9만 인정.
+ *   ① 보증과목별: 4억원(1주택자는 수도권·규제지역 1.8억원, 그 외 지역 2억원)
+ *   ② 소요자금별: 임차보증금의 80%
+ *   ③ 상환능력별: 연간인정소득 − 연간부채상환 예상액 + 상환방식별 우대금액 (※ "인정소득"과
+ *      "우대금액"의 정확한 산정식이 공개 페이지에 없어 여기서는 반영하지 않습니다 — 즉 이
+ *      계산기는 ③ 상환능력별 한도가 ①②보다 더 낮게 나오는 저소득 케이스를 놓칠 수 있다는
+ *      뜻입니다. 기존 전세자금보증 잔액 차감도 0으로 가정합니다(기존 보증이 없다고 가정).)
+ * - HUG·SGI 등 다른 보증기관은 한도가 더 높은 경우가 많다고 알려져 있으나(미검증), 여기서는
+ *   HF 기준만 반영합니다. 실제로는 여러 기관·은행을 비교해보는 게 좋습니다.
+ */
+export const JEONSE_GUARANTEE_SOURCE =
+  "한국주택금융공사(HF) 일반전세자금보증 (hf.go.kr 공식 페이지 확인, 2026-11-19)";
+
+const JEONSE_MAX_DEPOSIT_METRO_WON = 700_000_000; // 수도권(서울·경기·인천) 임차보증금 상한 7억원
+const JEONSE_MAX_DEPOSIT_NON_METRO_WON = 500_000_000; // 그 외 지역 5억원
+
+const JEONSE_PRODUCT_LIMIT_NONE_WON = 400_000_000; // 무주택자 보증과목별 한도 4억원
+const JEONSE_PRODUCT_LIMIT_ONE_REGULATED_WON = 180_000_000; // 1주택자·수도권/규제지역 1.8억원
+const JEONSE_PRODUCT_LIMIT_ONE_NON_REGULATED_WON = 200_000_000; // 1주택자·그 외 지역 2억원
+
+const JEONSE_FUND_LIMIT_RATE = 0.8; // 소요자금별 한도: 임차보증금의 80%
+const JEONSE_REGULATED_RECOGNITION_RATE = 8 / 9; // 수도권·규제지역은 산출결과의 8/9만 인정
+
+export function getJeonseMaxDepositWon(metro: boolean): number {
+  return metro ? JEONSE_MAX_DEPOSIT_METRO_WON : JEONSE_MAX_DEPOSIT_NON_METRO_WON;
+}
+
+/**
+ * 전세자금보증 가능 여부와 한도를 구합니다. 다주택자는 자격 자체가 안 되므로 null을 반환하고,
+ * 호출하는 쪽에서 "불가" 처리를 해야 합니다.
+ */
+export function getJeonseGuaranteeLimitWon(
+  housingStatus: HousingStatusLike,
+  regulated: boolean,
+  depositWon: number
+): number | null {
+  if (housingStatus === "multiple") return null;
+
+  const productLimit =
+    housingStatus === "one"
+      ? regulated
+        ? JEONSE_PRODUCT_LIMIT_ONE_REGULATED_WON
+        : JEONSE_PRODUCT_LIMIT_ONE_NON_REGULATED_WON
+      : JEONSE_PRODUCT_LIMIT_NONE_WON;
+
+  const fundLimit = Math.max(0, depositWon) * JEONSE_FUND_LIMIT_RATE;
+
+  let limit = Math.min(productLimit, fundLimit);
+  if (regulated) limit *= JEONSE_REGULATED_RECOGNITION_RATE;
+
+  return Math.max(0, limit);
+}

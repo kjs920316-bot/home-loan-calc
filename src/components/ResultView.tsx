@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { CalcResult } from "@/lib/types";
 import { formatEokwon } from "@/lib/money";
+import { JEONSE_GUARANTEE_SOURCE } from "@/lib/regulations";
 
 const BINDING_LABEL: Record<string, string> = {
   ltv: "LTV(담보가치)",
@@ -46,29 +47,36 @@ export default function ResultView({ result }: { result: CalcResult }) {
     );
   }
 
-  const { breakdown, estimatedAffordableRangeWon, recommendations, dataAsOf, taxRateSource, targetPropertyResult } =
-    result;
+  const {
+    breakdown,
+    estimatedAffordableRangeWon,
+    recommendations,
+    dataAsOf,
+    taxRateSource,
+    targetPurchaseResult,
+    targetJeonseResult,
+  } = result;
 
   return (
     <div className="space-y-6">
-      {targetPropertyResult && (
+      {targetPurchaseResult && (
         <section
           className={`rounded-lg border p-5 ${
-            targetPropertyResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
+            targetPurchaseResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
           }`}
         >
           <h2
             className={`text-sm font-medium ${
-              targetPropertyResult.feasible ? "text-emerald-700" : "text-red-600"
+              targetPurchaseResult.feasible ? "text-emerald-700" : "text-red-600"
             }`}
           >
-            목표 매물({formatEokwon(targetPropertyResult.priceWon)}) 매수 {targetPropertyResult.feasible ? "가능" : "불가"}
+            목표 매물({formatEokwon(targetPurchaseResult.priceWon)}) 매수 {targetPurchaseResult.feasible ? "가능" : "불가"}
           </h2>
 
-          {!targetPropertyResult.feasible && (
+          {!targetPurchaseResult.feasible && (
             <p className="mt-1 text-sm text-red-900">
-              {targetPropertyResult.isGapInvestment ? "전세보증금을 제외하고도" : "대출을 최대로 받아도"}{" "}
-              자기자본이 <strong>{formatEokwon(targetPropertyResult.shortfallWon)}</strong> 부족해요.
+              {targetPurchaseResult.isGapInvestment ? "전세보증금을 제외하고도" : "대출을 최대로 받아도"}{" "}
+              자기자본이 <strong>{formatEokwon(targetPurchaseResult.shortfallWon)}</strong> 부족해요.
             </p>
           )}
 
@@ -76,27 +84,27 @@ export default function ResultView({ result }: { result: CalcResult }) {
             <li>
               필요 자기자본
               <span className="text-neutral-400">
-                {targetPropertyResult.isGapInvestment ? "(전세보증금 제외)" : "(대출 최대로 받았을 때 기준)"}
+                {targetPurchaseResult.isGapInvestment ? "(전세보증금 제외)" : "(대출 최대로 받았을 때 기준)"}
               </span>
-              : {formatEokwon(targetPropertyResult.costBreakdown.requiredEquityWon)}
+              : {formatEokwon(targetPurchaseResult.costBreakdown.requiredEquityWon)}
             </li>
-            {targetPropertyResult.isGapInvestment ? (
-              <li>전세보증금: {formatEokwon(targetPropertyResult.costBreakdown.jeonseDepositWon)}</li>
+            {targetPurchaseResult.isGapInvestment ? (
+              <li>전세보증금: {formatEokwon(targetPurchaseResult.costBreakdown.jeonseDepositWon)}</li>
             ) : (
-              <li>대출금(최대): {formatEokwon(targetPropertyResult.costBreakdown.loanWon)}</li>
+              <li>대출금(최대): {formatEokwon(targetPurchaseResult.costBreakdown.loanWon)}</li>
             )}
-            <li>취득세: {formatEokwon(targetPropertyResult.costBreakdown.acquisitionTaxWon)}</li>
-            <li>중개수수료(복비): {formatEokwon(targetPropertyResult.costBreakdown.brokerageFeeWon)}</li>
-            <li>이사비(추정): {formatEokwon(targetPropertyResult.costBreakdown.movingCostWon)}</li>
-            <li>기타비용(추정): {formatEokwon(targetPropertyResult.costBreakdown.miscCostWon)}</li>
+            <li>취득세: {formatEokwon(targetPurchaseResult.costBreakdown.acquisitionTaxWon)}</li>
+            <li>중개수수료(복비): {formatEokwon(targetPurchaseResult.costBreakdown.brokerageFeeWon)}</li>
+            <li>이사비(추정): {formatEokwon(targetPurchaseResult.costBreakdown.movingCostWon)}</li>
+            <li>기타비용(추정): {formatEokwon(targetPurchaseResult.costBreakdown.miscCostWon)}</li>
             <li className="font-semibold">
-              총 필요자금: {formatEokwon(targetPropertyResult.costBreakdown.totalCashNeededWon)}
+              총 필요자금: {formatEokwon(targetPurchaseResult.costBreakdown.totalCashNeededWon)}
             </li>
           </ul>
           <p className="mt-3 text-xs text-neutral-500">
             이사비·기타비용(법무사/국민주택채권 등)은 공식 수치가 아닌 보수적 추정값이라 실제
             견적과 차이가 날 수 있어요.
-            {!targetPropertyResult.isGapInvestment && (
+            {!targetPurchaseResult.isGapInvestment && (
               <>
                 {" "}
                 참고로 부족한 자본을 목표가에서 그대로 뺀 값은 아래 &quot;예상 매수 가능
@@ -105,6 +113,45 @@ export default function ResultView({ result }: { result: CalcResult }) {
               </>
             )}
           </p>
+        </section>
+      )}
+
+      {targetJeonseResult && (
+        <section
+          className={`rounded-lg border p-5 ${
+            targetJeonseResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
+          }`}
+        >
+          <h2
+            className={`text-sm font-medium ${targetJeonseResult.feasible ? "text-emerald-700" : "text-red-600"}`}
+          >
+            희망 전세({formatEokwon(targetJeonseResult.depositWon)}) {targetJeonseResult.feasible ? "가능" : "불가"}
+          </h2>
+
+          {!targetJeonseResult.eligible ? (
+            <p className="mt-1 text-sm text-red-900">{targetJeonseResult.ineligibleReason}</p>
+          ) : (
+            <>
+              {!targetJeonseResult.feasible && (
+                <p className="mt-1 text-sm text-red-900">
+                  전세자금대출을 최대로 받아도 자기자본이{" "}
+                  <strong>{formatEokwon(targetJeonseResult.shortfallWon)}</strong> 부족해요.
+                </p>
+              )}
+              <ul className="mt-3 space-y-1 text-sm">
+                <li>전세자금대출 한도(최대): {formatEokwon(targetJeonseResult.costBreakdown.guaranteeLoanWon)}</li>
+                <li className="font-semibold">
+                  필요 자기자본: {formatEokwon(targetJeonseResult.costBreakdown.requiredEquityWon)}
+                </li>
+              </ul>
+              <p className="mt-3 text-xs text-neutral-500">
+                {JEONSE_GUARANTEE_SOURCE} 기준이에요. 소득 수준에 따른 한도(상환능력별 한도)는
+                반영하지 않았고, 기존에 받은 전세자금보증이 없다고 가정했어요 — 실제 한도는 이보다
+                낮을 수 있어요. HUG·SGI 등 다른 보증기관은 조건이 다를 수 있으니 은행에서 비교해
+                보세요.
+              </p>
+            </>
+          )}
         </section>
       )}
 

@@ -21,11 +21,14 @@ export type ChildrenInfo = {
   hasChildUnder2?: boolean;
 };
 
+export type TransactionType = "purchase" | "jeonse";
+
 export type TargetPropertyInfo = {
   hasTarget: boolean;
-  priceWon: number; // 희망 매매가(실거래가 평균 기준)
-  isGapInvestment: boolean; // 갭투자(전세 낀 매수) 여부 — 참이면 대출 대신 전세보증금으로 자금 충당
-  expectedJeonseDepositWon: number; // 갭투자일 때 예상 전세보증금
+  transactionType: TransactionType;
+  priceWon: number; // 거래유형에 따라 의미가 다름: 매매면 희망 매매가, 전세면 희망 전세금
+  isGapInvestment: boolean; // 매매일 때만 의미 있음 — 갭투자(전세 낀 매수) 여부
+  expectedJeonseDepositWon: number; // 매매+갭투자일 때만 의미 있음 — 세입자에게 받을 예상 전세보증금
 };
 
 export type Answers = {
@@ -70,6 +73,20 @@ export type TargetPropertyResult = {
   costBreakdown: TargetCostBreakdown;
 };
 
+export type JeonseCostBreakdown = {
+  guaranteeLoanWon: number; // 전세자금대출 보증 가능액(최대)
+  requiredEquityWon: number; // 필요 자기자본 = 전세금 − 대출가능액
+};
+
+export type TargetJeonseResult = {
+  depositWon: number;
+  eligible: boolean; // 전세자금보증 자격 요건(1주택 이내, 임차보증금 상한 이내) 충족 여부
+  ineligibleReason: string | null;
+  feasible: boolean; // eligible && 자기자본으로 충당 가능
+  shortfallWon: number;
+  costBreakdown: JeonseCostBreakdown;
+};
+
 export type CalcResultOk = {
   blocked: false;
   breakdown: LimitBreakdown;
@@ -77,7 +94,8 @@ export type CalcResultOk = {
   recommendations: LoanRecommendation[];
   dataAsOf: string;
   taxRateSource: string;
-  targetPropertyResult: TargetPropertyResult | null;
+  targetPurchaseResult: TargetPropertyResult | null;
+  targetJeonseResult: TargetJeonseResult | null;
 };
 
 export type CalcResultBlocked = {

@@ -1,4 +1,4 @@
-import { Answers, CalcResult, LimitBreakdown, LoanRecommendation, TargetPropertyResult } from "./types";
+import { Answers, CalcResult, LimitBreakdown, LoanRecommendation, TargetJeonseResult, TargetPropertyResult } from "./types";
 import {
   ACQUISITION_TAX_SOURCE,
   DATA_AS_OF,
@@ -7,6 +7,8 @@ import {
   ESTIMATED_MOVING_COST_WON,
   getAcquisitionTaxRate,
   getBrokerageFeeWon,
+  getJeonseGuaranteeLimitWon,
+  getJeonseMaxDepositWon,
   getLtvPercent,
   getRegion,
   getRegionCapWon,
@@ -173,13 +175,11 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
 
   const recommendations = buildRecommendations(answers, annualIncome);
 
-  const targetPropertyResult = evaluateTargetProperty(
-    answers,
-    region,
-    ltvPercent,
-    dsrLimitWon,
-    assetsWon
-  );
+  const isJeonse = answers.targetProperty?.transactionType === "jeonse";
+  const targetPurchaseResult = isJeonse
+    ? null
+    : evaluateTargetProperty(answers, region, ltvPercent, dsrLimitWon, assetsWon);
+  const targetJeonseResult = isJeonse ? evaluateTargetJeonse(answers, region, assetsWon) : null;
 
   return {
     blocked: false,
@@ -188,7 +188,8 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
     recommendations,
     dataAsOf: DATA_AS_OF,
     taxRateSource: ACQUISITION_TAX_SOURCE,
-    targetPropertyResult,
+    targetPurchaseResult,
+    targetJeonseResult,
   };
 }
 
@@ -240,6 +241,59 @@ function evaluateTargetProperty(
       miscCostWon: costs.miscCostWon,
       totalCashNeededWon: costs.totalCashNeededWon,
     },
+  };
+}
+
+/**
+ * 전세 거래유형일 때: 희망 전세금과 자기자본으로 실제 전세 계약이 가능한지 판정합니다.
+ * HF 일반전세자금보증 기준(자세한 수치 출처는 regulations.ts 참고)으로 보증 가능액을 구하고,
+ * 전세금에서 그 보증액을 뺀 만큼을 자기자본으로 충당할 수 있는지를 봅니다.
+ */
+function evaluateTargetJeonse(
+  answers: Answers,
+  region: ReturnType<typeof getRegion>,
+  assetsWon: number
+): TargetJeonseResult | null {
+  const target = answers.targetProperty;
+  if (!target || !target.hasTarget || !(target.priceWon > 0)) return null;
+
+  const depositWon = target.priceWon;
+  const maxDepositWon = getJeonseMaxDepositWon(region.metro);
+
+  if (answers.housingStatus === "multiple") {
+    return {
+      depositWon,
+      eligible: false,
+      ineligibleReason: "전세자금보증은 본인(+배우자 합산) 주택보유수가 1주택 이내인 경우만 가능해요. 다주택자는 대상이 아니에요.",
+      feasible: false,
+      shortfallWon: 0,
+      costBreakdown: { guaranteeLoanWon: 0, requiredEquityWon: depositWon },
+    };
+  }
+
+  if (depositWon > maxDepositWon) {
+    return {
+      depositWon,
+      eligible: false,
+      ineligibleReason: `이 보증상품은 임차보증금이 ${region.metro ? "수도권 7억원" : "5억원"}을 넘으면 대상이 아니에요.`,
+      feasible: false,
+      shortfallWon: 0,
+      costBreakdown: { guaranteeLoanWon: 0, requiredEquityWon: depositWon },
+    };
+  }
+
+  const guaranteeLoanWon = getJeonseGuaranteeLimitWon(answers.housingStatus, region.regulated, depositWon) ?? 0;
+  const requiredEquityWon = Math.max(0, depositWon - guaranteeLoanWon);
+  const feasible = assetsWon >= requiredEquityWon;
+  const shortfallWon = feasible ? 0 : requiredEquityWon - assetsWon;
+
+  return {
+    depositWon,
+    eligible: true,
+    ineligibleReason: null,
+    feasible,
+    shortfallWon,
+    costBreakdown: { guaranteeLoanWon, requiredEquityWon },
   };
 }
 

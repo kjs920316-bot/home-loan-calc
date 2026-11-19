@@ -20,14 +20,60 @@ const EXISTING_DEBT_SAMPLE: Answers["existingDebt"][] = [
   { hasExistingDebt: true, monthlyPaymentWon: 5_000_000, willBeSettledBySaleBeforeNewLoan: false }, // 소득 대비 과도한 경우
 ];
 const TARGET_SAMPLE: Answers["targetProperty"][] = [
-  { hasTarget: false, priceWon: 0, isGapInvestment: false, expectedJeonseDepositWon: 0 },
-  { hasTarget: true, priceWon: 300_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 }, // 저가, 가능할 가능성 높음
-  { hasTarget: true, priceWon: 1_000_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 }, // 중가
-  { hasTarget: true, priceWon: 10_000_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 }, // 극단적 고가
-  { hasTarget: true, priceWon: 500_000_000, isGapInvestment: true, expectedJeonseDepositWon: 400_000_000 }, // 갭투자, 자본으로 충분
-  { hasTarget: true, priceWon: 500_000_000, isGapInvestment: true, expectedJeonseDepositWon: 0 }, // 갭투자인데 전세보증금 0 (입력 누락 가정)
-  { hasTarget: true, priceWon: 500_000_000, isGapInvestment: true, expectedJeonseDepositWon: 490_000_000 }, // 전세가율 98% 극단치
-  { hasTarget: true, priceWon: 100_000_000, isGapInvestment: true, expectedJeonseDepositWon: 200_000_000 }, // 전세보증금이 매매가보다 큰 비현실적 입력(방어 확인)
+  { hasTarget: false, transactionType: "purchase", priceWon: 0, isGapInvestment: false, expectedJeonseDepositWon: 0 },
+  {
+    hasTarget: true,
+    transactionType: "purchase",
+    priceWon: 300_000_000,
+    isGapInvestment: false,
+    expectedJeonseDepositWon: 0,
+  }, // 저가, 가능할 가능성 높음
+  {
+    hasTarget: true,
+    transactionType: "purchase",
+    priceWon: 1_000_000_000,
+    isGapInvestment: false,
+    expectedJeonseDepositWon: 0,
+  }, // 중가
+  {
+    hasTarget: true,
+    transactionType: "purchase",
+    priceWon: 10_000_000_000,
+    isGapInvestment: false,
+    expectedJeonseDepositWon: 0,
+  }, // 극단적 고가
+  {
+    hasTarget: true,
+    transactionType: "purchase",
+    priceWon: 500_000_000,
+    isGapInvestment: true,
+    expectedJeonseDepositWon: 400_000_000,
+  }, // 갭투자, 자본으로 충분
+  {
+    hasTarget: true,
+    transactionType: "purchase",
+    priceWon: 500_000_000,
+    isGapInvestment: true,
+    expectedJeonseDepositWon: 0,
+  }, // 갭투자인데 전세보증금 0 (입력 누락 가정)
+  {
+    hasTarget: true,
+    transactionType: "purchase",
+    priceWon: 500_000_000,
+    isGapInvestment: true,
+    expectedJeonseDepositWon: 490_000_000,
+  }, // 전세가율 98% 극단치
+  {
+    hasTarget: true,
+    transactionType: "purchase",
+    priceWon: 100_000_000,
+    isGapInvestment: true,
+    expectedJeonseDepositWon: 200_000_000,
+  }, // 전세보증금이 매매가보다 큰 비현실적 입력(방어 확인)
+  { hasTarget: true, transactionType: "jeonse", priceWon: 200_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 }, // 저가 전세
+  { hasTarget: true, transactionType: "jeonse", priceWon: 400_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 }, // 중가 전세
+  { hasTarget: true, transactionType: "jeonse", priceWon: 650_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 }, // 상한(7억/5억) 근접
+  { hasTarget: true, transactionType: "jeonse", priceWon: 900_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 }, // 상한 초과(자격 없음 케이스 확인)
 ];
 const MARRIAGE_SAMPLE: Answers["marriage"][] = [
   { married: false },
@@ -97,7 +143,7 @@ function checkResult(a: Answers, result: ReturnType<typeof calculate>): string[]
   }
 
   const ok = result as CalcResultOk;
-  const { breakdown, estimatedAffordableRangeWon, recommendations, targetPropertyResult } = ok;
+  const { breakdown, estimatedAffordableRangeWon, recommendations, targetPurchaseResult, targetJeonseResult } = ok;
 
   if (!isFiniteNonNegative(breakdown.ltvLimitWon)) errors.push(`ltvLimitWon 이상값: ${breakdown.ltvLimitWon}`);
   if (!isFiniteNonNegative(breakdown.dsrLimitWon)) errors.push(`dsrLimitWon 이상값: ${breakdown.dsrLimitWon}`);
@@ -125,8 +171,10 @@ function checkResult(a: Answers, result: ReturnType<typeof calculate>): string[]
 
   if (recommendations.length === 0) errors.push("recommendations 비어있음");
 
-  if (targetPropertyResult) {
-    const cb = targetPropertyResult.costBreakdown;
+  const isJeonse = a.targetProperty.transactionType === "jeonse";
+
+  if (targetPurchaseResult) {
+    const cb = targetPurchaseResult.costBreakdown;
     const fields: [string, number][] = [
       ["requiredEquityWon", cb.requiredEquityWon],
       ["loanWon", cb.loanWon],
@@ -136,33 +184,65 @@ function checkResult(a: Answers, result: ReturnType<typeof calculate>): string[]
       ["movingCostWon", cb.movingCostWon],
       ["miscCostWon", cb.miscCostWon],
       ["totalCashNeededWon", cb.totalCashNeededWon],
-      ["shortfallWon", targetPropertyResult.shortfallWon],
+      ["shortfallWon", targetPurchaseResult.shortfallWon],
     ];
     for (const [name, value] of fields) {
-      if (!isFiniteNonNegative(value)) errors.push(`targetPropertyResult.${name} 이상값: ${value}`);
+      if (!isFiniteNonNegative(value)) errors.push(`targetPurchaseResult.${name} 이상값: ${value}`);
     }
 
     const recomputedTotal =
-      targetPropertyResult.priceWon + cb.acquisitionTaxWon + cb.brokerageFeeWon + cb.movingCostWon + cb.miscCostWon;
+      targetPurchaseResult.priceWon + cb.acquisitionTaxWon + cb.brokerageFeeWon + cb.movingCostWon + cb.miscCostWon;
     if (Math.abs(recomputedTotal - cb.totalCashNeededWon) > 1) {
       errors.push(`totalCashNeededWon 불일치: 재계산=${recomputedTotal}, 실제=${cb.totalCashNeededWon}`);
     }
 
-    if (targetPropertyResult.feasible && targetPropertyResult.shortfallWon !== 0) {
+    if (targetPurchaseResult.feasible && targetPurchaseResult.shortfallWon !== 0) {
       errors.push("feasible=true인데 shortfallWon!=0");
     }
-    if (!targetPropertyResult.feasible && targetPropertyResult.shortfallWon <= 0) {
+    if (!targetPurchaseResult.feasible && targetPurchaseResult.shortfallWon <= 0) {
       errors.push("feasible=false인데 shortfallWon<=0");
     }
 
-    if (targetPropertyResult.isGapInvestment && cb.loanWon !== 0) {
+    if (targetPurchaseResult.isGapInvestment && cb.loanWon !== 0) {
       errors.push("갭투자인데 loanWon이 0이 아님");
     }
-    if (!targetPropertyResult.isGapInvestment && cb.jeonseDepositWon !== 0) {
+    if (!targetPurchaseResult.isGapInvestment && cb.jeonseDepositWon !== 0) {
       errors.push("갭투자가 아닌데 jeonseDepositWon이 0이 아님");
     }
-  } else if (a.targetProperty.hasTarget && a.targetProperty.priceWon > 0) {
-    errors.push("목표매물을 입력했는데 targetPropertyResult가 null");
+  } else if (!isJeonse && a.targetProperty.hasTarget && a.targetProperty.priceWon > 0) {
+    errors.push("목표매물(매매)을 입력했는데 targetPurchaseResult가 null");
+  }
+
+  if (targetJeonseResult) {
+    if (!targetJeonseResult.eligible) {
+      if (!targetJeonseResult.ineligibleReason) {
+        errors.push("eligible=false인데 ineligibleReason이 없음");
+      }
+      if (targetJeonseResult.feasible) {
+        errors.push("eligible=false인데 feasible=true임");
+      }
+    } else {
+      const cb = targetJeonseResult.costBreakdown;
+      const fields: [string, number][] = [
+        ["guaranteeLoanWon", cb.guaranteeLoanWon],
+        ["requiredEquityWon", cb.requiredEquityWon],
+        ["shortfallWon", targetJeonseResult.shortfallWon],
+      ];
+      for (const [name, value] of fields) {
+        if (!isFiniteNonNegative(value)) errors.push(`targetJeonseResult.${name} 이상값: ${value}`);
+      }
+      if (Math.abs(cb.requiredEquityWon - (targetJeonseResult.depositWon - cb.guaranteeLoanWon)) > 1) {
+        errors.push("requiredEquityWon이 depositWon - guaranteeLoanWon과 안 맞음");
+      }
+      if (targetJeonseResult.feasible && targetJeonseResult.shortfallWon !== 0) {
+        errors.push("전세 feasible=true인데 shortfallWon!=0");
+      }
+      if (!targetJeonseResult.feasible && targetJeonseResult.shortfallWon <= 0) {
+        errors.push("전세 feasible=false인데 shortfallWon<=0");
+      }
+    }
+  } else if (isJeonse && a.targetProperty.hasTarget && a.targetProperty.priceWon > 0) {
+    errors.push("목표매물(전세)을 입력했는데 targetJeonseResult가 null");
   }
 
   return errors;
