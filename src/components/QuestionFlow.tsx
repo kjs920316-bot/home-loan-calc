@@ -219,7 +219,7 @@ export default function QuestionFlow() {
 
     case 1:
       return (
-        <StepShell key={step} step={2} title="매수 예정 지역은?" onBack={back} onNext={next}>
+        <StepShell key={step} step={2} title="주택 거래 예정 지역은?" onBack={back} onNext={next}>
           <RegionPicker
             regionCode={answers.regionCode}
             onChange={(code) => setAnswers({ ...answers, regionCode: code })}

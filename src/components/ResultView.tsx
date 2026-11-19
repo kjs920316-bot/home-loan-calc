@@ -189,8 +189,8 @@ export default function ResultView({ result }: { result: CalcResult }) {
         </div>
         <p className="mt-2 text-xs text-slate-400">
           정확한 소득·자산 요건까지 따진 건 아니라 이런 상품도 있다는 정도로만 참고해주세요. 이
-          계산기의 핵심은 특정 대출상품 매칭이 아니라 전체 자금흐름으로 매수 가능 여부를 보는
-          거예요.
+          계산기의 핵심은 특정 대출상품 매칭이 아니라 전체 자금흐름으로 거래(매매·전세) 가능
+          여부를 보는 거예요.
         </p>
       </section>
 

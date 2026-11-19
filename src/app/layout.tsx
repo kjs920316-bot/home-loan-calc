@@ -9,7 +9,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "내한도확인 - 부동산 매수 계산기",
-  description: "몇 가지 질문으로 내 대출 한도와 예상 매수 가능 가격대를 확인해보세요.",
+  description: "몇 가지 질문으로 내 대출 한도와 매매·전세 거래 가능 여부를 확인해보세요.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
