@@ -1,3 +1,4 @@
+import Link from "next/link";
 import QuestionFlow from "@/components/QuestionFlow";
 
 export default function Home() {
@@ -7,6 +8,11 @@ export default function Home() {
         <h1 className="mb-1 text-xl font-bold">내집나침반</h1>
         <p className="mb-6 text-sm text-neutral-500">몇 가지 질문으로 예상 매수 가능 가격대를 확인해보세요</p>
         <QuestionFlow />
+        <footer className="mt-10 text-center text-xs text-neutral-400">
+          <Link href="/terms" className="hover:underline">
+            이용약관 및 면책고지
+          </Link>
+        </footer>
       </main>
     </div>
   );

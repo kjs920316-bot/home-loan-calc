@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { CalcResult } from "@/lib/types";
 import { formatEokwon } from "@/lib/money";
 
@@ -15,8 +16,21 @@ const BINDING_TIP: Record<string, string> = {
   regionCap: "지역별 절대 상한에 걸려 있어요. 다른 지역을 고려하거나 상한 기준을 다시 확인해보세요.",
 };
 
-const DISCLAIMER =
-  "본 계산 결과는 참고용 추정치이며 법적 효력이 없습니다. 실제 대출 한도는 금융기관 심사 결과에 따라 달라질 수 있습니다. 실제 신청은 해당 금융기관에서 진행하세요.";
+function Disclaimer() {
+  return (
+    <p className="text-xs leading-relaxed text-neutral-400">
+      이 결과는 공개된 규정을 적용한 참고용 추정치이며 법적 효력이 없습니다. 세법·금융규제·
+      상품 조건은 수시로 바뀌고, 감면·중과·예외 요건과 개별 사정은 반영되지 않습니다. 실제
+      신고·계약·대출 전에는 반드시 관련 법령과 소관 기관(금융기관·세무서·지방자치단체 등)의
+      안내로 확인하시고, 이 결과만으로 판단하지 마세요. 내집나침반은 금융상품을
+      판매·중개·자문하거나 세무 대리를 하지 않으며, 계산 결과의 정확성을 보장하지 않고 이를
+      근거로 한 결정에 대해 책임지지 않습니다.{" "}
+      <Link href="/terms" className="underline">
+        이용약관 및 면책고지 전문 보기
+      </Link>
+    </p>
+  );
+}
 
 export default function ResultView({ result }: { result: CalcResult }) {
   if (result.blocked) {
@@ -26,9 +40,8 @@ export default function ResultView({ result }: { result: CalcResult }) {
           <h2 className="text-sm font-medium text-red-600">대출 불가</h2>
           <p className="mt-2 text-sm text-red-900">{result.reason}</p>
         </section>
-        <p className="text-xs text-neutral-400">
-          기준일: {result.dataAsOf}. {DISCLAIMER}
-        </p>
+        <p className="text-xs text-neutral-400">기준일: {result.dataAsOf}</p>
+        <Disclaimer />
       </div>
     );
   }
@@ -133,8 +146,9 @@ export default function ResultView({ result }: { result: CalcResult }) {
       <p className="text-xs text-neutral-400">
         취득세 산정 출처: {taxRateSource}
         <br />
-        그 외 LTV/DSR 기준: {dataAsOf}. {DISCLAIMER}
+        그 외 LTV/DSR 기준: {dataAsOf}
       </p>
+      <Disclaimer />
     </div>
   );
 }
