@@ -6,17 +6,17 @@ export const metadata = {
 
 export default function TermsPage() {
   return (
-    <div className="flex flex-1 justify-center bg-zinc-50 px-4 py-10">
-      <main className="w-full max-w-md space-y-6 text-sm leading-relaxed text-neutral-700">
+    <div className="flex flex-1 justify-center bg-[#f5f8fc] px-4 py-10">
+      <main className="w-full max-w-md space-y-6 text-sm leading-relaxed text-slate-700">
         <div>
-          <Link href="/" className="text-xs text-neutral-400 hover:underline">
+          <Link href="/" className="text-xs text-slate-400 hover:underline">
             ← 돌아가기
           </Link>
-          <h1 className="mt-2 text-xl font-bold text-neutral-900">이용약관 및 면책고지</h1>
+          <h1 className="mt-2 text-xl font-bold text-[#10182c]">이용약관 및 면책고지</h1>
         </div>
 
         <section className="space-y-2">
-          <h2 className="font-semibold text-neutral-900">1. 서비스 성격</h2>
+          <h2 className="font-semibold text-[#10182c]">1. 서비스 성격</h2>
           <p>
             내한도확인은 사용자가 입력한 정보를 바탕으로 예상 주택 매수 가능 가격대와 대출
             한도를 계산해 보여주는 <strong>단순 참고용 계산기</strong>입니다. 대출 상품을
@@ -26,7 +26,7 @@ export default function TermsPage() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="font-semibold text-neutral-900">2. 법적 효력 없음</h2>
+          <h2 className="font-semibold text-[#10182c]">2. 법적 효력 없음</h2>
           <p>
             이 서비스가 제공하는 모든 수치(매수 가능 가격대, 대출 한도, 취득세, 중개수수료,
             이사비·기타비용 등)는 <strong>법적 효력이 없는 참고용 추정치</strong>입니다. 실제
@@ -39,7 +39,7 @@ export default function TermsPage() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="font-semibold text-neutral-900">3. 데이터 기준 및 한계</h2>
+          <h2 className="font-semibold text-[#10182c]">3. 데이터 기준 및 한계</h2>
           <ul className="list-disc space-y-1 pl-5">
             <li>
               취득세율, LTV, DSR 비율은 법제처 국가법령정보 Open API로 직접 확인한 현행 법령
@@ -66,7 +66,7 @@ export default function TermsPage() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="font-semibold text-neutral-900">4. 개인정보</h2>
+          <h2 className="font-semibold text-[#10182c]">4. 개인정보</h2>
           <p>
             이 서비스는 입력하신 정보(자산, 소득, 지역 등)를 서버에 저장하거나 외부로
             전송하지 않습니다. 모든 계산은 사용자의 브라우저 안에서만 이루어지며, 페이지를
@@ -75,7 +75,7 @@ export default function TermsPage() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="font-semibold text-neutral-900">5. 책임의 한계</h2>
+          <h2 className="font-semibold text-[#10182c]">5. 책임의 한계</h2>
           <p>
             내한도확인은 계산 결과의 정확성·완전성·최신성을 보장하지 않으며, 이 서비스의
             계산 결과를 근거로 한 어떠한 결정이나 그로 인해 발생한 손해에 대해서도 책임을
@@ -83,7 +83,7 @@ export default function TermsPage() {
           </p>
         </section>
 
-        <p className="text-xs text-neutral-400">최종 업데이트: 2026-11-19</p>
+        <p className="text-xs text-slate-400">최종 업데이트: 2026-11-19</p>
       </main>
     </div>
   );

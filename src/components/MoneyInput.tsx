@@ -33,9 +33,12 @@ export default function MoneyInput({
           setText(formatWonWithCommas(parsed));
           onChange(parsed);
         }}
-        className={className ?? "w-full rounded border border-neutral-300 px-4 py-3 text-sm"}
+        className={
+          className ??
+          "w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+        }
       />
-      {liveValue > 0 && <p className="mt-1 text-xs text-neutral-500">= {formatKoreanWon(liveValue)}</p>}
+      {liveValue > 0 && <p className="mt-1 text-xs font-medium text-blue-600">= {formatKoreanWon(liveValue)}</p>}
     </div>
   );
 }

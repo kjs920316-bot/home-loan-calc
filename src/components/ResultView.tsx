@@ -19,14 +19,14 @@ const BINDING_TIP: Record<string, string> = {
 
 function Disclaimer() {
   return (
-    <p className="text-xs leading-relaxed text-neutral-400">
+    <p className="text-xs leading-relaxed text-slate-400">
       이 결과는 공개된 규정을 적용한 참고용 추정치이며 법적 효력이 없습니다. 세법·금융규제·
       상품 조건은 수시로 바뀌고, 감면·중과·예외 요건과 개별 사정은 반영되지 않습니다. 실제
       신고·계약·대출 전에는 반드시 관련 법령과 소관 기관(금융기관·세무서·지방자치단체 등)의
       안내로 확인하시고, 이 결과만으로 판단하지 마세요. 내한도확인은 금융상품을
       판매·중개·자문하거나 세무 대리를 하지 않으며, 계산 결과의 정확성을 보장하지 않고 이를
       근거로 한 결정에 대해 책임지지 않습니다.{" "}
-      <Link href="/terms" className="underline">
+      <Link href="/terms" className="text-blue-600 underline">
         이용약관 및 면책고지 전문 보기
       </Link>
     </p>
@@ -37,11 +37,11 @@ export default function ResultView({ result }: { result: CalcResult }) {
   if (result.blocked) {
     return (
       <div className="space-y-6">
-        <section className="rounded-lg border border-red-200 bg-red-50 p-5">
+        <section className="rounded-2xl border border-red-200 bg-red-50 p-5">
           <h2 className="text-sm font-medium text-red-600">대출 불가</h2>
           <p className="mt-2 text-sm text-red-900">{result.reason}</p>
         </section>
-        <p className="text-xs text-neutral-400">기준일: {result.dataAsOf}</p>
+        <p className="text-xs text-slate-400">기준일: {result.dataAsOf}</p>
         <Disclaimer />
       </div>
     );
@@ -61,7 +61,7 @@ export default function ResultView({ result }: { result: CalcResult }) {
     <div className="space-y-6">
       {targetPurchaseResult && (
         <section
-          className={`rounded-lg border p-5 ${
+          className={`rounded-2xl border p-5 ${
             targetPurchaseResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
           }`}
         >
@@ -83,7 +83,7 @@ export default function ResultView({ result }: { result: CalcResult }) {
           <ul className="mt-3 space-y-1 text-sm">
             <li>
               필요 자기자본
-              <span className="text-neutral-400">
+              <span className="text-slate-400">
                 {targetPurchaseResult.isGapInvestment ? "(전세보증금 제외)" : "(대출 최대로 받았을 때 기준)"}
               </span>
               : {formatEokwon(targetPurchaseResult.costBreakdown.requiredEquityWon)}
@@ -101,7 +101,7 @@ export default function ResultView({ result }: { result: CalcResult }) {
               총 필요자금: {formatEokwon(targetPurchaseResult.costBreakdown.totalCashNeededWon)}
             </li>
           </ul>
-          <p className="mt-3 text-xs text-neutral-500">
+          <p className="mt-3 text-xs text-slate-500">
             이사비·기타비용(법무사/국민주택채권 등)은 공식 수치가 아닌 보수적 추정값이라 실제
             견적과 차이가 날 수 있어요.
             {!targetPurchaseResult.isGapInvestment && (
@@ -118,7 +118,7 @@ export default function ResultView({ result }: { result: CalcResult }) {
 
       {targetJeonseResult && (
         <section
-          className={`rounded-lg border p-5 ${
+          className={`rounded-2xl border p-5 ${
             targetJeonseResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
           }`}
         >
@@ -144,7 +144,7 @@ export default function ResultView({ result }: { result: CalcResult }) {
                   필요 자기자본: {formatEokwon(targetJeonseResult.costBreakdown.requiredEquityWon)}
                 </li>
               </ul>
-              <p className="mt-3 text-xs text-neutral-500">
+              <p className="mt-3 text-xs text-slate-500">
                 {JEONSE_GUARANTEE_SOURCE} 기준이에요. 소득 수준에 따른 한도(상환능력별 한도)는
                 반영하지 않았고, 기존에 받은 전세자금보증이 없다고 가정했어요 — 실제 한도는 이보다
                 낮을 수 있어요. HUG·SGI 등 다른 보증기관은 조건이 다를 수 있으니 은행에서 비교해
@@ -155,46 +155,46 @@ export default function ResultView({ result }: { result: CalcResult }) {
         </section>
       )}
 
-      <section className="rounded-lg border border-neutral-200 p-5">
-        <h2 className="text-sm font-medium text-neutral-500">예상 매수 가능 가격대</h2>
-        <p className="mt-1 text-2xl font-semibold">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-sm font-medium text-slate-500">예상 매수 가능 가격대</h2>
+        <p className="mt-1 text-2xl font-bold text-blue-600">
           {formatEokwon(estimatedAffordableRangeWon[0])} ~ {formatEokwon(estimatedAffordableRangeWon[1])}
         </p>
       </section>
 
-      <section className="rounded-lg border border-neutral-200 p-5">
-        <h2 className="text-sm font-medium text-neutral-500">대출 한도 분해</h2>
-        <ul className="mt-2 space-y-1 text-sm">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-sm font-medium text-slate-500">대출 한도 분해</h2>
+        <ul className="mt-2 space-y-1 text-sm text-slate-700">
           <li>LTV 기준 한도: {formatEokwon(breakdown.ltvLimitWon)}</li>
           <li>DSR 기준 한도 (스트레스 금리 적용): {formatEokwon(breakdown.dsrLimitWon)}</li>
           {breakdown.regionCapWon !== null && (
             <li>지역별 절대 상한: {formatEokwon(breakdown.regionCapWon)}</li>
           )}
-          <li className="font-semibold">최종 대출 한도: {formatEokwon(breakdown.finalLimitWon)}</li>
+          <li className="font-bold text-blue-700">최종 대출 한도: {formatEokwon(breakdown.finalLimitWon)}</li>
         </ul>
-        <p className="mt-3 rounded bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           <strong>{BINDING_LABEL[breakdown.bindingFactor]}</strong>이(가) 한도를 묶고 있어요.{" "}
           {BINDING_TIP[breakdown.bindingFactor]}
         </p>
       </section>
 
-      <section className="rounded-lg border border-neutral-200 p-5">
-        <h2 className="text-sm font-medium text-neutral-500">참고할 만한 정책대출</h2>
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-sm font-medium text-slate-500">참고할 만한 정책대출</h2>
         <div className="mt-2 flex flex-wrap gap-2">
           {recommendations.map((rec) => (
-            <span key={rec} className="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-700">
+            <span key={rec} className="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
               {rec}
             </span>
           ))}
         </div>
-        <p className="mt-2 text-xs text-neutral-400">
+        <p className="mt-2 text-xs text-slate-400">
           정확한 소득·자산 요건까지 따진 건 아니라 이런 상품도 있다는 정도로만 참고해주세요. 이
           계산기의 핵심은 특정 대출상품 매칭이 아니라 전체 자금흐름으로 매수 가능 여부를 보는
           거예요.
         </p>
       </section>
 
-      <p className="text-xs text-neutral-400">
+      <p className="text-xs text-slate-400">
         취득세 산정 출처: {taxRateSource}
         <br />
         그 외 LTV/DSR 기준: {dataAsOf}

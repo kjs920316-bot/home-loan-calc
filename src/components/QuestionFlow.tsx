@@ -52,22 +52,25 @@ function StepShell({
   nextLabel?: string;
 }) {
   return (
-    <div className="space-y-5">
-      <div className="text-xs text-neutral-400">
+    <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="text-xs font-medium text-blue-500">
         {step} / {TOTAL_STEPS}
       </div>
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-lg font-semibold text-[#10182c]">{title}</h2>
       {children}
       <div className="flex gap-2 pt-2">
         {onBack && (
-          <button onClick={onBack} className="rounded border border-neutral-300 px-4 py-2 text-sm">
+          <button
+            onClick={onBack}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 transition hover:bg-slate-50"
+          >
             이전
           </button>
         )}
         <button
           onClick={onNext}
           disabled={nextDisabled}
-          className="rounded bg-neutral-900 px-4 py-2 text-sm text-white disabled:opacity-30"
+          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-30 disabled:hover:bg-blue-600"
         >
           {nextLabel ?? "다음"}
         </button>
@@ -88,8 +91,10 @@ function OptionButton({
   return (
     <button
       onClick={onClick}
-      className={`w-full rounded border px-4 py-3 text-left text-sm transition ${
-        selected ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 hover:border-neutral-500"
+      className={`w-full rounded-lg border px-4 py-3 text-left text-sm transition ${
+        selected
+          ? "border-blue-500 bg-blue-50 font-medium text-blue-700 ring-1 ring-blue-500"
+          : "border-slate-200 text-slate-700 hover:border-blue-300 hover:bg-blue-50/40"
       }`}
     >
       {children}
@@ -104,7 +109,7 @@ function RegionPicker({ regionCode, onChange }: { regionCode: string; onChange: 
 
   return (
     <div className="space-y-3">
-      <label className="block text-sm text-neutral-600">
+      <label className="block text-sm text-slate-600">
         시/도
         <select
           value={provinceCode}
@@ -114,7 +119,7 @@ function RegionPicker({ regionCode, onChange }: { regionCode: string; onChange: 
             const firstDistrict = getRegionsByProvince(nextProvinceCode)[0];
             if (firstDistrict) onChange(firstDistrict.code);
           }}
-          className="mt-1 w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+          className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
         >
           {PROVINCES.map((p) => (
             <option key={p.code} value={p.code}>
@@ -125,12 +130,12 @@ function RegionPicker({ regionCode, onChange }: { regionCode: string; onChange: 
       </label>
 
       {districts.length > 1 && (
-        <label className="block text-sm text-neutral-600">
+        <label className="block text-sm text-slate-600">
           시/군/구
           <select
             value={regionCode}
             onChange={(e) => onChange(e.target.value)}
-            className="mt-1 w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           >
             {districts.map((d) => (
               <option key={d.code} value={d.code}>
@@ -141,12 +146,12 @@ function RegionPicker({ regionCode, onChange }: { regionCode: string; onChange: 
         </label>
       )}
 
-      <p className={`text-sm font-medium ${currentRegion.regulated ? "text-red-600" : "text-neutral-500"}`}>
+      <p className={`text-sm font-semibold ${currentRegion.regulated ? "text-red-600" : "text-blue-600"}`}>
         {currentRegion.name} — {currentRegion.regulated ? "규제지역" : "비규제지역"}
       </p>
 
-      <details className="rounded border border-neutral-200 p-3 text-xs text-neutral-500">
-        <summary className="cursor-pointer select-none text-neutral-600">규제지역이면 뭐가 달라지나요?</summary>
+      <details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
+        <summary className="cursor-pointer select-none text-slate-600">규제지역이면 뭐가 달라지나요?</summary>
         <ul className="mt-2 list-disc space-y-1 pl-4">
           {REGULATED_AREA_EXPLANATION.map((line) => (
             <li key={line}>{line}</li>
@@ -154,7 +159,7 @@ function RegionPicker({ regionCode, onChange }: { regionCode: string; onChange: 
         </ul>
       </details>
 
-      <p className="text-xs text-neutral-400">
+      <p className="text-xs text-slate-400">
         동 단위까지는 공식 데이터를 구조화된 형태로 찾지 못해서 시/군/구 단위까지만 제공해요.
         서울 25개구 전역과 경기도 일부 지역(목록에 있는 곳)만 규제지역이고, 나머지는 비규제로
         처리해요.
@@ -180,7 +185,7 @@ export default function QuestionFlow() {
             setAnswers(DEFAULT_ANSWERS);
             setStep(0);
           }}
-          className="text-sm text-neutral-500 underline"
+          className="text-sm text-slate-500 underline"
         >
           처음부터 다시 하기
         </button>
@@ -237,7 +242,7 @@ export default function QuestionFlow() {
             value={answers.assetsWon}
             onChange={(won) => setAnswers({ ...answers, assetsWon: won })}
           />
-          <p className="text-xs text-neutral-400">&quot;3.8억&quot;, &quot;3억 8000만&quot;처럼 입력해도 자동으로 숫자로 바뀌어요.</p>
+          <p className="text-xs text-slate-400">&quot;3.8억&quot;, &quot;3억 8000만&quot;처럼 입력해도 자동으로 숫자로 바뀌어요.</p>
         </StepShell>
       );
 
@@ -256,7 +261,7 @@ export default function QuestionFlow() {
             value={answers.annualGrossIncomeWon}
             onChange={(won) => setAnswers({ ...answers, annualGrossIncomeWon: won })}
           />
-          <p className="text-xs text-neutral-400">
+          <p className="text-xs text-slate-400">
             원천징수영수증 상 총급여(세전) 기준으로 입력해주세요. 실수령액(세후)이 아닙니다.
           </p>
         </StepShell>
@@ -288,8 +293,8 @@ export default function QuestionFlow() {
           </div>
 
           {answers.existingDebt.hasExistingDebt && (
-            <div className="space-y-2 border-t border-neutral-200 pt-3">
-              <label className="block text-sm text-neutral-600">
+            <div className="space-y-2 border-t border-slate-200 pt-3">
+              <label className="block text-sm text-slate-600">
                 기존 대출 월 원리금상환액 합계(원)
                 <MoneyInput
                   placeholder="예: 50만 또는 500000"
@@ -300,17 +305,17 @@ export default function QuestionFlow() {
                       existingDebt: { ...answers.existingDebt, monthlyPaymentWon: won },
                     })
                   }
-                  className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </label>
-              <p className="text-xs text-neutral-400">
+              <p className="text-xs text-slate-400">
                 신용대출 등은 실제 상환방식과 무관하게 DSR 산정 시 불리하게 반영될 수 있어요. 모를
                 경우 대략적인 월 상환액을 입력해주세요.
               </p>
 
               {answers.housingStatus !== "none" && (
-                <div className="space-y-2 border-t border-neutral-200 pt-3">
-                  <p className="text-sm text-neutral-600">
+                <div className="space-y-2 border-t border-slate-200 pt-3">
+                  <p className="text-sm text-slate-600">
                     이 중 지금 살고 계신 집의 주택담보대출이 있다면, 새 집을 사기 전(또는 동시)에
                     그 집을 팔아서 상환할 예정인가요?
                   </p>
@@ -338,7 +343,7 @@ export default function QuestionFlow() {
                       아니요 (계속 유지되거나, 주택담보대출 아님)
                     </OptionButton>
                   </div>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-slate-400">
                     매도와 함께 없어질 대출이면 DSR 계산에서 제외해요. 일시적 2주택처럼 새 대출을
                     먼저 받고 나중에 파는 경우엔 그 기간 동안 두 대출이 같이 잡히니 &quot;아니요&quot;를
                     선택해주세요.
@@ -364,9 +369,9 @@ export default function QuestionFlow() {
                 interestRatePercent: Math.max(0, Number(e.target.value) || DEFAULT_INTEREST_RATE_PERCENT),
               })
             }
-            className="w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+            className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           />
-          <p className="text-xs text-neutral-400">
+          <p className="text-xs text-slate-400">
             기본값 {DEFAULT_INTEREST_RATE_PERCENT}%가 적용돼요. DSR 계산 시에는 여기에 스트레스
             가산금리가 자동으로 더해집니다(TODO: 공식 수치 확인 전 임시값).
           </p>
@@ -394,8 +399,8 @@ export default function QuestionFlow() {
           </div>
 
           {answers.marriage.married && (
-            <div className="space-y-3 border-t border-neutral-200 pt-3">
-              <label className="block text-sm text-neutral-600">
+            <div className="space-y-3 border-t border-slate-200 pt-3">
+              <label className="block text-sm text-slate-600">
                 혼인신고를 하셨나요?
                 <div className="mt-1 flex gap-2">
                   <OptionButton
@@ -412,7 +417,7 @@ export default function QuestionFlow() {
                   </OptionButton>
                 </div>
               </label>
-              <label className="block text-sm text-neutral-600">
+              <label className="block text-sm text-slate-600">
                 혼인신고 후 몇 년 지났나요?
                 <input
                   type="number"
@@ -424,7 +429,7 @@ export default function QuestionFlow() {
                       marriage: { ...answers.marriage, yearsSinceMarriage: Math.max(0, Number(e.target.value) || 0) },
                     })
                   }
-                  className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </label>
             </div>
@@ -457,8 +462,8 @@ export default function QuestionFlow() {
           </div>
 
           {answers.children.hasChildren && (
-            <div className="space-y-3 border-t border-neutral-200 pt-3">
-              <label className="block text-sm text-neutral-600">
+            <div className="space-y-3 border-t border-slate-200 pt-3">
+              <label className="block text-sm text-slate-600">
                 자녀 수
                 <input
                   type="number"
@@ -467,7 +472,7 @@ export default function QuestionFlow() {
                   onChange={(e) =>
                     setAnswers({ ...answers, children: { ...answers.children, count: Math.max(1, Number(e.target.value) || 1) } })
                   }
-                  className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </label>
               <div className="flex gap-2">
@@ -531,9 +536,9 @@ export default function QuestionFlow() {
           </div>
 
           {answers.targetProperty.hasTarget && (
-            <div className="space-y-3 border-t border-neutral-200 pt-3">
+            <div className="space-y-3 border-t border-slate-200 pt-3">
               <div>
-                <p className="text-sm text-neutral-600">거래 유형</p>
+                <p className="text-sm text-slate-600">거래 유형</p>
                 <div className="mt-1 flex gap-2">
                   <OptionButton
                     selected={answers.targetProperty.transactionType === "purchase"}
@@ -567,7 +572,7 @@ export default function QuestionFlow() {
 
               {answers.targetProperty.transactionType === "purchase" ? (
                 <>
-                  <label className="block text-sm text-neutral-600">
+                  <label className="block text-sm text-slate-600">
                     희망 매매가 (최근 실거래가 평균 기준)
                     <MoneyInput
                       placeholder="예: 6.5억 또는 650000000"
@@ -575,12 +580,12 @@ export default function QuestionFlow() {
                       onChange={(won) =>
                         setAnswers({ ...answers, targetProperty: { ...answers.targetProperty, priceWon: won } })
                       }
-                      className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                     />
                   </label>
 
                   <div>
-                    <p className="text-sm text-neutral-600">갭투자(전세를 낀 매수)인가요?</p>
+                    <p className="text-sm text-slate-600">갭투자(전세를 낀 매수)인가요?</p>
                     <div className="mt-1 flex gap-2">
                       <OptionButton
                         selected={!answers.targetProperty.isGapInvestment}
@@ -608,7 +613,7 @@ export default function QuestionFlow() {
                   </div>
 
                   {answers.targetProperty.isGapInvestment && (
-                    <label className="block text-sm text-neutral-600">
+                    <label className="block text-sm text-slate-600">
                       예상 전세보증금
                       <MoneyInput
                         placeholder="예: 4억 또는 400000000"
@@ -619,19 +624,19 @@ export default function QuestionFlow() {
                             targetProperty: { ...answers.targetProperty, expectedJeonseDepositWon: won },
                           })
                         }
-                        className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                        className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                       />
                     </label>
                   )}
 
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-slate-400">
                     입력하시면 이 가격을 기준으로 실제로 매수 가능한지, 부족하다면 자본이 얼마나
                     더 필요한지까지 계산해드려요.
                   </p>
                 </>
               ) : (
                 <>
-                  <label className="block text-sm text-neutral-600">
+                  <label className="block text-sm text-slate-600">
                     희망 전세금
                     <MoneyInput
                       placeholder="예: 4.5억 또는 450000000"
@@ -639,10 +644,10 @@ export default function QuestionFlow() {
                       onChange={(won) =>
                         setAnswers({ ...answers, targetProperty: { ...answers.targetProperty, priceWon: won } })
                       }
-                      className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                     />
                   </label>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-slate-400">
                     전세자금보증(HF 일반전세자금보증 기준)으로 받을 수 있는 대출 한도와, 그걸로도
                     모자란 자기자본이 얼마인지 계산해드려요. 다주택자는 이 보증 대상이 아니에요.
                   </p>
