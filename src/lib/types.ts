@@ -48,11 +48,8 @@ export type LimitBreakdown = {
   bindingFactor: "ltv" | "dsr" | "regionCap";
 };
 
-export type LoanRecommendation = {
-  productName: string;
-  reason: string;
-  priority: number;
-};
+// 러프한 참고용 태그 — 정밀한 요건 매칭이 아니라 "이런 정책대출도 있다" 정도의 힌트입니다.
+export type LoanRecommendation = string;
 
 export type TargetCostBreakdown = {
   requiredEquityWon: number; // 이 매물을 사는 데 필요한 자기자본(대출/전세보증금 제외하고 직접 내야 하는 돈)

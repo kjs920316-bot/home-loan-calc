@@ -243,39 +243,25 @@ function evaluateTargetProperty(
   };
 }
 
+/**
+ * 이 앱의 목적은 "어떤 대출상품을 쓸지" 정밀하게 매칭하는 게 아니라 "전체 자금흐름으로
+ * 매수가 가능한지"를 보는 것이라, 정책대출 추천은 소득·자산 요건까지 따지지 않고
+ * 러프하게 "이런 것도 있다" 정도의 참고 태그만 보여줍니다.
+ */
 function buildRecommendations(answers: Answers, annualIncome: number): LoanRecommendation[] {
   const recs: LoanRecommendation[] = [];
 
-  // TODO: 실제 디딤돌/신생아특례 소득·자산 요건으로 교체 필요 (플레이스홀더 기준)
   if (answers.housingStatus === "none" && annualIncome <= 85_000_000 && answers.marriage.married) {
-    recs.push({
-      productName: "신혼부부 디딤돌대출 (TODO: 요건 검증 필요)",
-      reason: "무주택 + 혼인 상태 + 소득 구간 추정 기준 충족 가능성",
-      priority: 1,
-    });
+    recs.push("신혼부부 디딤돌대출");
+  } else if (answers.housingStatus === "none") {
+    recs.push("디딤돌대출");
   }
 
   if (answers.children.hasChildren && answers.children.hasChildUnder2) {
-    recs.push({
-      productName: "신생아특례대출 (TODO: 요건 검증 필요)",
-      reason: "2세 이하 자녀 보유 — 신생아특례 대상 가능성",
-      priority: 1,
-    });
+    recs.push("신생아특례대출");
   }
 
-  if (answers.housingStatus === "none" && recs.length === 0) {
-    recs.push({
-      productName: "디딤돌대출 (TODO: 요건 검증 필요)",
-      reason: "무주택 세대주 기준 일반 디딤돌 대상 가능성",
-      priority: 2,
-    });
-  }
+  recs.push("일반 주택담보대출");
 
-  recs.push({
-    productName: "일반 주택담보대출",
-    reason: "정책대출 요건 미충족 시 기본 옵션",
-    priority: 3,
-  });
-
-  return recs.sort((a, b) => a.priority - b.priority);
+  return recs;
 }

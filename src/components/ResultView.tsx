@@ -132,15 +132,19 @@ export default function ResultView({ result }: { result: CalcResult }) {
       </section>
 
       <section className="rounded-lg border border-neutral-200 p-5">
-        <h2 className="text-sm font-medium text-neutral-500">적합 대출상품 추천</h2>
-        <ul className="mt-2 space-y-2">
+        <h2 className="text-sm font-medium text-neutral-500">참고할 만한 정책대출</h2>
+        <div className="mt-2 flex flex-wrap gap-2">
           {recommendations.map((rec) => (
-            <li key={rec.productName} className="text-sm">
-              <span className="font-medium">{rec.productName}</span>
-              <span className="block text-neutral-500">{rec.reason}</span>
-            </li>
+            <span key={rec} className="rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-700">
+              {rec}
+            </span>
           ))}
-        </ul>
+        </div>
+        <p className="mt-2 text-xs text-neutral-400">
+          정확한 소득·자산 요건까지 따진 건 아니라 이런 상품도 있다는 정도로만 참고해주세요. 이
+          계산기의 핵심은 특정 대출상품 매칭이 아니라 전체 자금흐름으로 매수 가능 여부를 보는
+          거예요.
+        </p>
       </section>
 
       <p className="text-xs text-neutral-400">

@@ -54,3 +54,23 @@ export function formatEokwon(won: number, decimals: number = 2): string {
   if (!Number.isFinite(won)) return `0.${"0".repeat(decimals)}억원`;
   return `${(won / 100_000_000).toFixed(decimals)}억원`;
 }
+
+/** "380000000" -> "3억 8,000만원", "300000" -> "30만원" 같은 입력창 실시간 미리보기용 표기. */
+export function formatKoreanWon(won: number): string {
+  const n = Math.round(won);
+  if (!Number.isFinite(n) || n <= 0) return "";
+
+  const eok = Math.floor(n / 100_000_000);
+  const afterEok = n % 100_000_000;
+  const man = Math.floor(afterEok / 10_000);
+  const remainder = afterEok % 10_000;
+
+  const parts: string[] = [];
+  if (eok > 0) parts.push(`${eok.toLocaleString()}억`);
+  if (man > 0) parts.push(`${man.toLocaleString()}만`);
+  if (remainder > 0) parts.push(`${remainder.toLocaleString()}원`);
+  if (parts.length === 0) return "0원";
+
+  const joined = parts.join(" ");
+  return parts[parts.length - 1].endsWith("원") ? joined : `${joined}원`;
+}
