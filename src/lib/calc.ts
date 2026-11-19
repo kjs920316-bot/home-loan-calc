@@ -1,9 +1,12 @@
-import { Answers, CalcResult, LimitBreakdown, LoanRecommendation } from "./types";
+import { Answers, CalcResult, LimitBreakdown, LoanRecommendation, TargetPropertyResult } from "./types";
 import {
   ACQUISITION_TAX_SOURCE,
   DATA_AS_OF,
   DSR_RATE_BANK,
+  ESTIMATED_MISC_COST_WON,
+  ESTIMATED_MOVING_COST_WON,
   getAcquisitionTaxRate,
+  getBrokerageFeeWon,
   getLtvPercent,
   getRegion,
   getRegionCapWon,
@@ -95,6 +98,8 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
 
   const recommendations = buildRecommendations(answers, annualIncome);
 
+  const targetPropertyResult = evaluateTargetProperty(answers, region, ltvPercent, dsrLimitWon, assetsWon);
+
   return {
     blocked: false,
     breakdown,
@@ -102,6 +107,67 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
     recommendations,
     dataAsOf: DATA_AS_OF,
     taxRateSource: ACQUISITION_TAX_SOURCE,
+    targetPropertyResult,
+  };
+}
+
+/**
+ * 특정 목표 매물의 가격을 입력받았을 때 "이 가격 그대로 살 수 있는지"를 판정합니다.
+ * 자기자본 + (갭투자가 아니면)대출 또는 (갭투자면)전세보증금 으로 총 필요자금(매매가+취득세+
+ * 복비+이사비+기타비용)을 충당할 수 있는지를 봅니다. 대출은 "은행이 빌려줄 수 있는 최대치"를
+ * 가정하므로, 이보다 적게 빌려도 되지만 이보다 많이 빌릴 수는 없다는 전제입니다.
+ */
+function evaluateTargetProperty(
+  answers: Answers,
+  region: ReturnType<typeof getRegion>,
+  ltvPercent: number,
+  dsrLimitWon: number,
+  assetsWon: number
+): TargetPropertyResult | null {
+  const target = answers.targetProperty;
+  if (!target || !target.hasTarget || !(target.priceWon > 0)) return null;
+
+  const priceWon = target.priceWon;
+  const taxRate = getAcquisitionTaxRate(answers.housingStatus, priceWon, region.regulated);
+  const acquisitionTaxWon = priceWon * taxRate;
+  const brokerageFeeWon = getBrokerageFeeWon(priceWon);
+  const movingCostWon = ESTIMATED_MOVING_COST_WON;
+  const miscCostWon = ESTIMATED_MISC_COST_WON;
+  const totalCashNeededWon = priceWon + acquisitionTaxWon + brokerageFeeWon + movingCostWon + miscCostWon;
+
+  let loanWon = 0;
+  let jeonseDepositWon = 0;
+
+  if (target.isGapInvestment) {
+    // 갭투자: 은행 대출 없이 세입자의 전세보증금으로 자금을 충당합니다.
+    jeonseDepositWon = Math.max(0, target.expectedJeonseDepositWon || 0);
+  } else {
+    const ltvLoanForPrice = priceWon * ltvPercent;
+    const regionCapForPrice = getRegionCapWon(answers.regionCode, priceWon);
+    const candidates = [ltvLoanForPrice, dsrLimitWon];
+    if (regionCapForPrice !== null) candidates.push(regionCapForPrice);
+    loanWon = Math.max(0, Math.min(...candidates));
+  }
+
+  const requiredEquityWon = Math.max(0, totalCashNeededWon - loanWon - jeonseDepositWon);
+  const feasible = assetsWon >= requiredEquityWon;
+  const shortfallWon = feasible ? 0 : requiredEquityWon - assetsWon;
+
+  return {
+    priceWon,
+    isGapInvestment: target.isGapInvestment,
+    feasible,
+    shortfallWon,
+    costBreakdown: {
+      requiredEquityWon,
+      loanWon,
+      jeonseDepositWon,
+      acquisitionTaxWon,
+      brokerageFeeWon,
+      movingCostWon,
+      miscCostWon,
+      totalCashNeededWon,
+    },
   };
 }
 

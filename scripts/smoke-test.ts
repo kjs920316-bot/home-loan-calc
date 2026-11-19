@@ -10,6 +10,7 @@ const baseAnswers: Answers = {
   interestRatePercent: 4.5,
   marriage: { married: true, registered: true, yearsSinceMarriage: 2 },
   children: { hasChildren: true, count: 1, hasChildUnder2: true },
+  targetProperty: { hasTarget: false, priceWon: 0, isGapInvestment: false, expectedJeonseDepositWon: 0 },
 };
 
 type Case = { name: string; answers: Answers };
@@ -72,6 +73,32 @@ const cases: Case[] = [
       children: { hasChildren: false },
     },
   },
+  {
+    name: "목표 매물 있음 (저렴해서 가능할 것)",
+    answers: {
+      ...baseAnswers,
+      targetProperty: { hasTarget: true, priceWon: 400_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 },
+    },
+  },
+  {
+    name: "목표 매물 있음 (비싸서 불가할 것, 부족자본 나와야 함)",
+    answers: {
+      ...baseAnswers,
+      targetProperty: { hasTarget: true, priceWon: 2_000_000_000, isGapInvestment: false, expectedJeonseDepositWon: 0 },
+    },
+  },
+  {
+    name: "목표 매물 있음 (갭투자, 전세보증금 활용)",
+    answers: {
+      ...baseAnswers,
+      targetProperty: {
+        hasTarget: true,
+        priceWon: 500_000_000,
+        isGapInvestment: true,
+        expectedJeonseDepositWon: 350_000_000,
+      },
+    },
+  },
 ];
 
 let failures = 0;
@@ -83,7 +110,7 @@ for (const c of cases) {
       console.log(`[OK] ${c.name} -> BLOCKED: ${result.reason}`);
       continue;
     }
-    const { breakdown, estimatedAffordableRangeWon, recommendations } = result;
+    const { breakdown, estimatedAffordableRangeWon, recommendations, targetPropertyResult } = result;
 
     if (!Number.isFinite(breakdown.finalLimitWon) || breakdown.finalLimitWon < 0) {
       throw new Error(`finalLimitWon 비정상 값: ${breakdown.finalLimitWon}`);
@@ -99,11 +126,39 @@ for (const c of cases) {
       throw new Error("recommendations가 비어있음");
     }
 
+    let targetInfo = "";
+    if (targetPropertyResult) {
+      const cb = targetPropertyResult.costBreakdown;
+      const allFinite = [
+        cb.requiredEquityWon,
+        cb.loanWon,
+        cb.jeonseDepositWon,
+        cb.acquisitionTaxWon,
+        cb.brokerageFeeWon,
+        cb.movingCostWon,
+        cb.miscCostWon,
+        cb.totalCashNeededWon,
+        targetPropertyResult.shortfallWon,
+      ].every((n) => Number.isFinite(n) && n >= 0);
+      if (!allFinite) {
+        throw new Error(`targetPropertyResult 비정상 값: ${JSON.stringify(targetPropertyResult)}`);
+      }
+      if (targetPropertyResult.feasible && targetPropertyResult.shortfallWon !== 0) {
+        throw new Error("feasible=true인데 shortfallWon이 0이 아님");
+      }
+      if (!targetPropertyResult.feasible && targetPropertyResult.shortfallWon <= 0) {
+        throw new Error("feasible=false인데 shortfallWon이 0 이하");
+      }
+      targetInfo =
+        `, 목표매물=${targetPropertyResult.feasible ? "가능" : "불가"}` +
+        (targetPropertyResult.feasible ? "" : `(부족 ${Math.round(targetPropertyResult.shortfallWon / 10000)}만원)`);
+    }
+
     console.log(
       `[OK] ${c.name} -> 최종한도=${Math.round(breakdown.finalLimitWon / 10000)}만원, ` +
         `매수가능가=${Math.round(estimatedAffordableRangeWon[0] / 10000)}~${Math.round(
           estimatedAffordableRangeWon[1] / 10000
-        )}만원, 묶는요인=${breakdown.bindingFactor}, 추천상품수=${recommendations.length}`
+        )}만원, 묶는요인=${breakdown.bindingFactor}, 추천상품수=${recommendations.length}${targetInfo}`
     );
   } catch (err) {
     failures += 1;

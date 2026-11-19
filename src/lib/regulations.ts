@@ -171,3 +171,39 @@ export function getAcquisitionTaxRate(
   if (housingStatus === "multiple") return regulated ? MULTI_HOUSE_REGULATED_RATE : MULTI_HOUSE_NON_REGULATED_RATE;
   return getBaseAcquisitionTaxRate(priceWon);
 }
+
+/**
+ * 출처: 공인중개사법 시행규칙 [별표 1] 주택 중개보수 상한요율(제20조제1항 관련, 매매ㆍ교환 기준).
+ * 법제처 Open API(law.go.kr/DRF)로 2026-11-19 확인(시행일자 2026-08-28, 국토교통부령).
+ * "상한요율"이라 실제로는 중개사와 협의해 더 낮게 정해지기도 하지만, 과소추정보다 과대추정이
+ * 안전하다고 보고 상한요율을 그대로 적용합니다. 지자체 조례로 소폭 다를 수 있어 TODO 유지.
+ */
+function getBrokerageFeeRate(priceWon: number): number {
+  if (priceWon < 50_000_000) return 0.006;
+  if (priceWon < 200_000_000) return 0.005;
+  if (priceWon < 900_000_000) return 0.004;
+  if (priceWon < 1_200_000_000) return 0.005;
+  if (priceWon < 1_500_000_000) return 0.006;
+  return 0.007;
+}
+
+function getBrokerageFeeCapWon(priceWon: number): number | null {
+  if (priceWon < 50_000_000) return 250_000;
+  if (priceWon < 200_000_000) return 800_000;
+  return null; // 2억 이상 구간은 한도액 없이 상한요율만 적용
+}
+
+export function getBrokerageFeeWon(priceWon: number): number {
+  if (priceWon <= 0) return 0;
+  const raw = priceWon * getBrokerageFeeRate(priceWon);
+  const cap = getBrokerageFeeCapWon(priceWon);
+  return cap !== null ? Math.min(raw, cap) : raw;
+}
+
+/**
+ * TODO: 공식 고정 수치가 아닙니다. 이사비·법무사 등기비·국민주택채권 매입(할인)·인지세 등은
+ * 평수·지역·가액·이사 거리에 따라 천차만별이라 우선 보수적인 추정 상수를 씁니다.
+ * 실제 견적과는 차이가 날 수 있다는 점을 결과 화면에 반드시 같이 안내해야 합니다.
+ */
+export const ESTIMATED_MOVING_COST_WON = 1_500_000;
+export const ESTIMATED_MISC_COST_WON = 1_000_000; // 법무사 보수, 국민주택채권, 인지세 등 합산 추정

@@ -7,7 +7,7 @@ import { calculate } from "@/lib/calc";
 import ResultView from "./ResultView";
 import MoneyInput from "./MoneyInput";
 
-const TOTAL_STEPS = 8;
+const TOTAL_STEPS = 9;
 
 const DEFAULT_ANSWERS: Answers = {
   housingStatus: "none",
@@ -18,6 +18,7 @@ const DEFAULT_ANSWERS: Answers = {
   interestRatePercent: DEFAULT_INTEREST_RATE_PERCENT,
   marriage: { married: false },
   children: { hasChildren: false },
+  targetProperty: { hasTarget: false, priceWon: 0, isGapInvestment: false, expectedJeonseDepositWon: 0 },
 };
 
 function StepShell({
@@ -364,7 +365,6 @@ export default function QuestionFlow() {
           title="자녀가 있나요? (출산 예정 포함)"
           onBack={back}
           onNext={next}
-          nextLabel="결과 보기"
         >
           <div className="space-y-2">
             <OptionButton
@@ -409,6 +409,102 @@ export default function QuestionFlow() {
                   없음
                 </OptionButton>
               </div>
+            </div>
+          )}
+        </StepShell>
+      );
+
+    case 8:
+      return (
+        <StepShell
+          step={9}
+          title="매수를 희망하는 특정 집이 있나요?"
+          onBack={back}
+          onNext={next}
+          nextLabel="결과 보기"
+        >
+          <div className="space-y-2">
+            <OptionButton
+              selected={!answers.targetProperty.hasTarget}
+              onClick={() =>
+                setAnswers({
+                  ...answers,
+                  targetProperty: { hasTarget: false, priceWon: 0, isGapInvestment: false, expectedJeonseDepositWon: 0 },
+                })
+              }
+            >
+              아니요, 범위만 궁금해요
+            </OptionButton>
+            <OptionButton
+              selected={answers.targetProperty.hasTarget}
+              onClick={() =>
+                setAnswers({
+                  ...answers,
+                  targetProperty: { ...answers.targetProperty, hasTarget: true },
+                })
+              }
+            >
+              네, 있어요
+            </OptionButton>
+          </div>
+
+          {answers.targetProperty.hasTarget && (
+            <div className="space-y-3 border-t border-neutral-200 pt-3">
+              <label className="block text-sm text-neutral-600">
+                희망 매매가 (최근 실거래가 평균 기준)
+                <MoneyInput
+                  placeholder="예: 6.5억 또는 650000000"
+                  value={answers.targetProperty.priceWon}
+                  onChange={(won) =>
+                    setAnswers({ ...answers, targetProperty: { ...answers.targetProperty, priceWon: won } })
+                  }
+                  className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                />
+              </label>
+
+              <div>
+                <p className="text-sm text-neutral-600">갭투자(전세를 낀 매수)인가요?</p>
+                <div className="mt-1 flex gap-2">
+                  <OptionButton
+                    selected={!answers.targetProperty.isGapInvestment}
+                    onClick={() =>
+                      setAnswers({ ...answers, targetProperty: { ...answers.targetProperty, isGapInvestment: false } })
+                    }
+                  >
+                    아니요 (실거주/대출)
+                  </OptionButton>
+                  <OptionButton
+                    selected={answers.targetProperty.isGapInvestment}
+                    onClick={() =>
+                      setAnswers({ ...answers, targetProperty: { ...answers.targetProperty, isGapInvestment: true } })
+                    }
+                  >
+                    네, 갭투자예요
+                  </OptionButton>
+                </div>
+              </div>
+
+              {answers.targetProperty.isGapInvestment && (
+                <label className="block text-sm text-neutral-600">
+                  예상 전세보증금
+                  <MoneyInput
+                    placeholder="예: 4억 또는 400000000"
+                    value={answers.targetProperty.expectedJeonseDepositWon}
+                    onChange={(won) =>
+                      setAnswers({
+                        ...answers,
+                        targetProperty: { ...answers.targetProperty, expectedJeonseDepositWon: won },
+                      })
+                    }
+                    className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                  />
+                </label>
+              )}
+
+              <p className="text-xs text-neutral-400">
+                입력하시면 이 가격을 기준으로 실제로 매수 가능한지, 부족하다면 자본이 얼마나
+                더 필요한지까지 계산해드려요.
+              </p>
             </div>
           )}
         </StepShell>

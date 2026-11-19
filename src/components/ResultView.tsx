@@ -37,10 +37,51 @@ export default function ResultView({ result }: { result: CalcResult }) {
     );
   }
 
-  const { breakdown, estimatedAffordableRangeWon, recommendations, dataAsOf, taxRateSource } = result;
+  const { breakdown, estimatedAffordableRangeWon, recommendations, dataAsOf, taxRateSource, targetPropertyResult } =
+    result;
 
   return (
     <div className="space-y-6">
+      {targetPropertyResult && (
+        <section
+          className={`rounded-lg border p-5 ${
+            targetPropertyResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
+          }`}
+        >
+          <h2
+            className={`text-sm font-medium ${
+              targetPropertyResult.feasible ? "text-emerald-700" : "text-red-600"
+            }`}
+          >
+            목표 매물({formatEokwon(targetPropertyResult.priceWon)}) 매수 {targetPropertyResult.feasible ? "가능" : "불가"}
+          </h2>
+
+          {!targetPropertyResult.feasible && (
+            <p className="mt-1 text-sm text-red-900">
+              자기자본이 <strong>{formatEokwon(targetPropertyResult.shortfallWon)}</strong> 부족해요.
+            </p>
+          )}
+
+          <ul className="mt-3 space-y-1 text-sm">
+            <li>필요 자기자본: {formatWon(targetPropertyResult.costBreakdown.requiredEquityWon)}</li>
+            {targetPropertyResult.isGapInvestment ? (
+              <li>전세보증금: {formatWon(targetPropertyResult.costBreakdown.jeonseDepositWon)}</li>
+            ) : (
+              <li>대출금(최대): {formatWon(targetPropertyResult.costBreakdown.loanWon)}</li>
+            )}
+            <li>취득세: {formatWon(targetPropertyResult.costBreakdown.acquisitionTaxWon)}</li>
+            <li>중개수수료(복비): {formatWon(targetPropertyResult.costBreakdown.brokerageFeeWon)}</li>
+            <li>이사비(추정): {formatWon(targetPropertyResult.costBreakdown.movingCostWon)}</li>
+            <li>기타비용(추정): {formatWon(targetPropertyResult.costBreakdown.miscCostWon)}</li>
+            <li className="font-semibold">총 필요자금: {formatWon(targetPropertyResult.costBreakdown.totalCashNeededWon)}</li>
+          </ul>
+          <p className="mt-3 text-xs text-neutral-500">
+            이사비·기타비용(법무사/국민주택채권 등)은 공식 수치가 아닌 보수적 추정값이라 실제
+            견적과 차이가 날 수 있어요.
+          </p>
+        </section>
+      )}
+
       <section className="rounded-lg border border-neutral-200 p-5">
         <h2 className="text-sm font-medium text-neutral-500">예상 매수 가능 가격대</h2>
         <p className="mt-1 text-2xl font-semibold">

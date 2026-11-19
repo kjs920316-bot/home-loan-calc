@@ -21,6 +21,13 @@ export type ChildrenInfo = {
   hasChildUnder2?: boolean;
 };
 
+export type TargetPropertyInfo = {
+  hasTarget: boolean;
+  priceWon: number; // 희망 매매가(실거래가 평균 기준)
+  isGapInvestment: boolean; // 갭투자(전세 낀 매수) 여부 — 참이면 대출 대신 전세보증금으로 자금 충당
+  expectedJeonseDepositWon: number; // 갭투자일 때 예상 전세보증금
+};
+
 export type Answers = {
   housingStatus: HousingStatus;
   regionCode: string;
@@ -30,6 +37,7 @@ export type Answers = {
   interestRatePercent: number; // 사용자 조절 가능, 기본 4.5
   marriage: MarriageInfo;
   children: ChildrenInfo;
+  targetProperty: TargetPropertyInfo;
 };
 
 export type LimitBreakdown = {
@@ -46,6 +54,25 @@ export type LoanRecommendation = {
   priority: number;
 };
 
+export type TargetCostBreakdown = {
+  requiredEquityWon: number; // 이 매물을 사는 데 필요한 자기자본(대출/전세보증금 제외하고 직접 내야 하는 돈)
+  loanWon: number; // 은행에서 빌릴 수 있는 최대 대출금 (갭투자면 0)
+  jeonseDepositWon: number; // 갭투자일 때 세입자 전세보증금 (갭투자 아니면 0)
+  acquisitionTaxWon: number;
+  brokerageFeeWon: number; // 중개수수료(복비)
+  movingCostWon: number; // 이사비(추정)
+  miscCostWon: number; // 기타비용(법무사/국민주택채권 등, 추정)
+  totalCashNeededWon: number; // 매매가 + 취득세 + 복비 + 이사비 + 기타비용
+};
+
+export type TargetPropertyResult = {
+  priceWon: number;
+  isGapInvestment: boolean;
+  feasible: boolean;
+  shortfallWon: number; // 불가능하면 부족한 자기자본, 가능하면 0
+  costBreakdown: TargetCostBreakdown;
+};
+
 export type CalcResultOk = {
   blocked: false;
   breakdown: LimitBreakdown;
@@ -53,6 +80,7 @@ export type CalcResultOk = {
   recommendations: LoanRecommendation[];
   dataAsOf: string;
   taxRateSource: string;
+  targetPropertyResult: TargetPropertyResult | null;
 };
 
 export type CalcResultBlocked = {
