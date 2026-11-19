@@ -25,12 +25,101 @@ function monthlyPaymentPerWon(annualRatePercent: number, years: number): number 
   return (r * factor) / (factor - 1);
 }
 
+type LoanAtPrice = {
+  loanWon: number;
+  ltvLoanWon: number;
+  regionCapWon: number | null;
+  bindingFactor: LimitBreakdown["bindingFactor"];
+};
+
+/** 특정 가격에서 받을 수 있는 최대 대출금(LTV/DSR/지역상한 중 가장 작은 값)을 구합니다. */
+function computeLoanAtPrice(priceWon: number, ltvPercent: number, dsrLimitWon: number, regionCode: string): LoanAtPrice {
+  const ltvLoanWon = Math.max(0, priceWon * ltvPercent);
+  const regionCapWon = getRegionCapWon(regionCode, priceWon);
+
+  const candidates: { key: LimitBreakdown["bindingFactor"]; value: number }[] = [
+    { key: "ltv", value: ltvLoanWon },
+    { key: "dsr", value: Math.max(0, dsrLimitWon) },
+  ];
+  if (regionCapWon !== null) candidates.push({ key: "regionCap", value: regionCapWon });
+
+  const binding = candidates.reduce((min, c) => (c.value < min.value ? c : min));
+  return { loanWon: Math.max(0, binding.value), ltvLoanWon, regionCapWon, bindingFactor: binding.key };
+}
+
+type PriceCosts = {
+  acquisitionTaxWon: number;
+  brokerageFeeWon: number;
+  movingCostWon: number;
+  miscCostWon: number;
+  totalCashNeededWon: number;
+};
+
+/** 특정 가격을 기준으로 취득세/복비/이사비/기타비용을 더한 총 필요자금을 구합니다. */
+function computeCostsAtPrice(priceWon: number, housingStatus: Answers["housingStatus"], regulated: boolean): PriceCosts {
+  const acquisitionTaxWon = priceWon * getAcquisitionTaxRate(housingStatus, priceWon, regulated);
+  const brokerageFeeWon = getBrokerageFeeWon(priceWon);
+  const movingCostWon = ESTIMATED_MOVING_COST_WON;
+  const miscCostWon = ESTIMATED_MISC_COST_WON;
+  return {
+    acquisitionTaxWon,
+    brokerageFeeWon,
+    movingCostWon,
+    miscCostWon,
+    totalCashNeededWon: priceWon + acquisitionTaxWon + brokerageFeeWon + movingCostWon + miscCostWon,
+  };
+}
+
+/** 이 가격의 집을 사는 데 최소한 필요한 자기자본(총 필요자금 − 최대 대출금)을 구합니다. */
+function requiredEquityAtPrice(
+  priceWon: number,
+  housingStatus: Answers["housingStatus"],
+  regulated: boolean,
+  ltvPercent: number,
+  dsrLimitWon: number,
+  regionCode: string
+): number {
+  const costs = computeCostsAtPrice(priceWon, housingStatus, regulated);
+  const { loanWon } = computeLoanAtPrice(priceWon, ltvPercent, dsrLimitWon, regionCode);
+  return Math.max(0, costs.totalCashNeededWon - loanWon);
+}
+
 /**
- * 담보가치(집값) 추정 없이, "자기자본 + 대출한도"로 매수 가능가를 역산하는
- * 단순화된 로직입니다. LTV는 집값 대비 비율이라 순환 참조가 생기므로,
- * 스켈레톤에서는 자기자본을 기준으로 역산하는 근사식을 사용합니다.
- * TODO: 실제로는 반복 계산(iteration) 또는 방정식 풀이로 더 정확하게 구해야 함.
+ * 가진 자기자본으로 살 수 있는 최대 가격을 이분탐색으로 찾습니다. 가격이 오를수록
+ * "필요 자기자본"(requiredEquityAtPrice)은 항상 같거나 커지므로(세율·중개수수료 구간이
+ * 올라가는 방향으로만 바뀌고, LTV 대출도 가격의 일정 비율이라 가격 상승분을 다 못 따라가므로)
+ * 이분탐색이 안전하게 수렴합니다.
  */
+function findMaxAffordablePrice(
+  assetsWon: number,
+  housingStatus: Answers["housingStatus"],
+  regulated: boolean,
+  ltvPercent: number,
+  dsrLimitWon: number,
+  regionCode: string
+): number {
+  if (assetsWon <= 0) return 0;
+
+  let hi = 1_000_000_000; // 10억부터 시작해서 필요하면 두 배씩 넓힘
+  while (
+    requiredEquityAtPrice(hi, housingStatus, regulated, ltvPercent, dsrLimitWon, regionCode) < assetsWon &&
+    hi < 100_000_000_000
+  ) {
+    hi *= 2;
+  }
+
+  let lo = 0;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (requiredEquityAtPrice(mid, housingStatus, regulated, ltvPercent, dsrLimitWon, regionCode) <= assetsWon) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
 export function calculate(answers: Answers, loanYears: number = 30): CalcResult {
   const region = getRegion(answers.regionCode);
 
@@ -42,11 +131,7 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
 
   const ltvPercent = getLtvPercent(answers.housingStatus, region.regulated);
 
-  // --- LTV 기준 한도 ---
-  const impliedPropertyValueByLtv = ltvPercent < 1 ? assetsWon / (1 - ltvPercent) : assetsWon;
-  const ltvLimitWon = Math.max(0, impliedPropertyValueByLtv - assetsWon);
-
-  // --- DSR 기준 한도 (스트레스 금리 적용) ---
+  // --- DSR 기준 한도 (스트레스 금리 적용, 가격과 무관하게 소득/기존부채로만 결정) ---
   const stressRate = rate + getStressDsrAddonPercent(region.regulated);
   // 새 대출 심사 시점에 이미 매도·상환되어 없어질 기존 대출이라면 DSR에 넣지 않습니다.
   // (공식적으로 이름 붙은 "DSR 제외 사유"는 아니고, 그 시점에 실제로 남아있는 빚인지의 문제입니다.
@@ -61,44 +146,40 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
   const paymentPerWon = monthlyPaymentPerWon(stressRate, loanYears);
   const dsrLimitWon = paymentPerWon > 0 ? maxMonthlyDebtService / paymentPerWon : 0;
 
-  // 가격 구간별 지역 한도(regionCap)는 매수가 기준인데 매수가 자체를 구하는 중이라 순환참조가
-  // 생깁니다. LTV/DSR만으로 추정한 매수가(regionCap 적용 전)를 구간 판정용 근사치로 씁니다.
-  const preCapEstimatedPrice = assetsWon + Math.max(0, Math.min(ltvLimitWon, dsrLimitWon));
-  const regionCapWon = getRegionCapWon(answers.regionCode, preCapEstimatedPrice);
-
-  const candidates: { key: LimitBreakdown["bindingFactor"]; value: number }[] = [
-    { key: "ltv", value: ltvLimitWon },
-    { key: "dsr", value: dsrLimitWon },
-  ];
-  if (regionCapWon !== null) candidates.push({ key: "regionCap", value: regionCapWon });
-
-  const binding = candidates.reduce((min, c) => (c.value < min.value ? c : min));
+  // 매수 가능 가격대(범위)와 목표 매물 체크, 둘 다 "이 가격에서 필요한 자기자본"이라는
+  // 같은 함수를 공유합니다 — 이전에는 서로 다른 공식을 써서 숫자가 어긋나는 문제가 있었습니다.
+  const maxAffordablePrice = findMaxAffordablePrice(
+    assetsWon,
+    answers.housingStatus,
+    region.regulated,
+    ltvPercent,
+    dsrLimitWon,
+    answers.regionCode
+  );
+  const loanAtMaxPrice = computeLoanAtPrice(maxAffordablePrice, ltvPercent, dsrLimitWon, answers.regionCode);
 
   const breakdown: LimitBreakdown = {
-    ltvLimitWon,
+    ltvLimitWon: loanAtMaxPrice.ltvLoanWon,
     dsrLimitWon,
-    regionCapWon,
-    finalLimitWon: Math.max(0, binding.value),
-    bindingFactor: binding.key,
+    regionCapWon: loanAtMaxPrice.regionCapWon,
+    finalLimitWon: loanAtMaxPrice.loanWon,
+    bindingFactor: loanAtMaxPrice.bindingFactor,
   };
 
-  // 보유 자금(자기자본+대출한도) = 매수가 + 매수가 x 취득세율 이므로 매수가 = 자금 / (1+세율).
-  // 세율 자체가 매수가 구간(6억/9억)에 따라 달라져 순환참조가 생기는데, 구간이 성긴 계단식이라
-  // 2회 반복(iteration)이면 충분히 수렴합니다.
-  const grossAffordable = assetsWon + breakdown.finalLimitWon;
-  let estimatedPrice = grossAffordable;
-  for (let i = 0; i < 2; i++) {
-    const taxRate = getAcquisitionTaxRate(answers.housingStatus, estimatedPrice, region.regulated);
-    estimatedPrice = grossAffordable / (1 + taxRate);
-  }
   const estimatedAffordableRangeWon: [number, number] = [
-    Math.max(0, estimatedPrice * 0.95),
-    Math.max(0, estimatedPrice),
+    Math.max(0, maxAffordablePrice * 0.95),
+    Math.max(0, maxAffordablePrice),
   ];
 
   const recommendations = buildRecommendations(answers, annualIncome);
 
-  const targetPropertyResult = evaluateTargetProperty(answers, region, ltvPercent, dsrLimitWon, assetsWon);
+  const targetPropertyResult = evaluateTargetProperty(
+    answers,
+    region,
+    ltvPercent,
+    dsrLimitWon,
+    assetsWon
+  );
 
   return {
     blocked: false,
@@ -128,12 +209,7 @@ function evaluateTargetProperty(
   if (!target || !target.hasTarget || !(target.priceWon > 0)) return null;
 
   const priceWon = target.priceWon;
-  const taxRate = getAcquisitionTaxRate(answers.housingStatus, priceWon, region.regulated);
-  const acquisitionTaxWon = priceWon * taxRate;
-  const brokerageFeeWon = getBrokerageFeeWon(priceWon);
-  const movingCostWon = ESTIMATED_MOVING_COST_WON;
-  const miscCostWon = ESTIMATED_MISC_COST_WON;
-  const totalCashNeededWon = priceWon + acquisitionTaxWon + brokerageFeeWon + movingCostWon + miscCostWon;
+  const costs = computeCostsAtPrice(priceWon, answers.housingStatus, region.regulated);
 
   let loanWon = 0;
   let jeonseDepositWon = 0;
@@ -142,14 +218,10 @@ function evaluateTargetProperty(
     // 갭투자: 은행 대출 없이 세입자의 전세보증금으로 자금을 충당합니다.
     jeonseDepositWon = Math.max(0, target.expectedJeonseDepositWon || 0);
   } else {
-    const ltvLoanForPrice = priceWon * ltvPercent;
-    const regionCapForPrice = getRegionCapWon(answers.regionCode, priceWon);
-    const candidates = [ltvLoanForPrice, dsrLimitWon];
-    if (regionCapForPrice !== null) candidates.push(regionCapForPrice);
-    loanWon = Math.max(0, Math.min(...candidates));
+    loanWon = computeLoanAtPrice(priceWon, ltvPercent, dsrLimitWon, answers.regionCode).loanWon;
   }
 
-  const requiredEquityWon = Math.max(0, totalCashNeededWon - loanWon - jeonseDepositWon);
+  const requiredEquityWon = Math.max(0, costs.totalCashNeededWon - loanWon - jeonseDepositWon);
   const feasible = assetsWon >= requiredEquityWon;
   const shortfallWon = feasible ? 0 : requiredEquityWon - assetsWon;
 
@@ -162,11 +234,11 @@ function evaluateTargetProperty(
       requiredEquityWon,
       loanWon,
       jeonseDepositWon,
-      acquisitionTaxWon,
-      brokerageFeeWon,
-      movingCostWon,
-      miscCostWon,
-      totalCashNeededWon,
+      acquisitionTaxWon: costs.acquisitionTaxWon,
+      brokerageFeeWon: costs.brokerageFeeWon,
+      movingCostWon: costs.movingCostWon,
+      miscCostWon: costs.miscCostWon,
+      totalCashNeededWon: costs.totalCashNeededWon,
     },
   };
 }

@@ -112,7 +112,7 @@ export default function QuestionFlow() {
   switch (step) {
     case 0:
       return (
-        <StepShell step={1} title="현재 주택 보유 현황은?" onNext={next}>
+        <StepShell key={step} step={1} title="현재 주택 보유 현황은?" onNext={next}>
           <div className="space-y-2">
             {(
               [
@@ -135,7 +135,7 @@ export default function QuestionFlow() {
 
     case 1:
       return (
-        <StepShell step={2} title="매수 예정 지역은?" onBack={back} onNext={next}>
+        <StepShell key={step} step={2} title="매수 예정 지역은?" onBack={back} onNext={next}>
           <div className="space-y-2">
             {REGIONS.map((r) => (
               <OptionButton
@@ -153,6 +153,7 @@ export default function QuestionFlow() {
     case 2:
       return (
         <StepShell
+          key={step}
           step={3}
           title="현재 보유 자산(자기자본)은 얼마인가요?"
           onBack={back}
@@ -171,6 +172,7 @@ export default function QuestionFlow() {
     case 3:
       return (
         <StepShell
+          key={step}
           step={4}
           title="세전 연소득은 얼마인가요?"
           onBack={back}
@@ -190,7 +192,7 @@ export default function QuestionFlow() {
 
     case 4:
       return (
-        <StepShell step={5} title="현재 기존 대출이 있나요?" onBack={back} onNext={next}>
+        <StepShell key={step} step={5} title="현재 기존 대출이 있나요?" onBack={back} onNext={next}>
           <div className="space-y-2">
             <OptionButton
               selected={!answers.existingDebt.hasExistingDebt}
@@ -278,7 +280,7 @@ export default function QuestionFlow() {
 
     case 5:
       return (
-        <StepShell step={6} title="적용할 대출 금리는 몇 %인가요?" onBack={back} onNext={next}>
+        <StepShell key={step} step={6} title="적용할 대출 금리는 몇 %인가요?" onBack={back} onNext={next}>
           <input
             type="number"
             min={0}
@@ -301,7 +303,7 @@ export default function QuestionFlow() {
 
     case 6:
       return (
-        <StepShell step={7} title="결혼하셨나요?" onBack={back} onNext={next}>
+        <StepShell key={step} step={7} title="결혼하셨나요?" onBack={back} onNext={next}>
           <div className="space-y-2">
             <OptionButton
               selected={!answers.marriage.married}
@@ -361,6 +363,7 @@ export default function QuestionFlow() {
     case 7:
       return (
         <StepShell
+          key={step}
           step={8}
           title="자녀가 있나요? (출산 예정 포함)"
           onBack={back}
@@ -417,6 +420,7 @@ export default function QuestionFlow() {
     case 8:
       return (
         <StepShell
+          key={step}
           step={9}
           title="매수를 희망하는 특정 집이 있나요?"
           onBack={back}

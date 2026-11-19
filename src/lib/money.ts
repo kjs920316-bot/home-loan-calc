@@ -46,7 +46,11 @@ export function formatWonWithCommas(won: number): string {
   return Math.round(won).toLocaleString("ko-KR");
 }
 
-export function formatEokwon(won: number): string {
-  if (!Number.isFinite(won)) return "0억원";
-  return `${(won / 100_000_000).toFixed(1)}억원`;
+/**
+ * decimals 기본값을 2로 둔 이유: 이사비(150만원) 같은 작은 세부항목도 억원 단위로 표시하면
+ * 소수점 1자리로는 "0.0억원"이 되어 정보가 사라집니다. 2자리면 "0.02억원"으로 구분됩니다.
+ */
+export function formatEokwon(won: number, decimals: number = 2): string {
+  if (!Number.isFinite(won)) return `0.${"0".repeat(decimals)}억원`;
+  return `${(won / 100_000_000).toFixed(decimals)}억원`;
 }

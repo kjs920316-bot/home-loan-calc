@@ -3,10 +3,6 @@
 import { CalcResult } from "@/lib/types";
 import { formatEokwon } from "@/lib/money";
 
-function formatWon(won: number): string {
-  return `${Math.round(won / 10000).toLocaleString()}만원`;
-}
-
 const BINDING_LABEL: Record<string, string> = {
   ltv: "LTV(담보가치)",
   dsr: "DSR(소득)",
@@ -63,17 +59,19 @@ export default function ResultView({ result }: { result: CalcResult }) {
           )}
 
           <ul className="mt-3 space-y-1 text-sm">
-            <li>필요 자기자본: {formatWon(targetPropertyResult.costBreakdown.requiredEquityWon)}</li>
+            <li>필요 자기자본: {formatEokwon(targetPropertyResult.costBreakdown.requiredEquityWon)}</li>
             {targetPropertyResult.isGapInvestment ? (
-              <li>전세보증금: {formatWon(targetPropertyResult.costBreakdown.jeonseDepositWon)}</li>
+              <li>전세보증금: {formatEokwon(targetPropertyResult.costBreakdown.jeonseDepositWon)}</li>
             ) : (
-              <li>대출금(최대): {formatWon(targetPropertyResult.costBreakdown.loanWon)}</li>
+              <li>대출금(최대): {formatEokwon(targetPropertyResult.costBreakdown.loanWon)}</li>
             )}
-            <li>취득세: {formatWon(targetPropertyResult.costBreakdown.acquisitionTaxWon)}</li>
-            <li>중개수수료(복비): {formatWon(targetPropertyResult.costBreakdown.brokerageFeeWon)}</li>
-            <li>이사비(추정): {formatWon(targetPropertyResult.costBreakdown.movingCostWon)}</li>
-            <li>기타비용(추정): {formatWon(targetPropertyResult.costBreakdown.miscCostWon)}</li>
-            <li className="font-semibold">총 필요자금: {formatWon(targetPropertyResult.costBreakdown.totalCashNeededWon)}</li>
+            <li>취득세: {formatEokwon(targetPropertyResult.costBreakdown.acquisitionTaxWon)}</li>
+            <li>중개수수료(복비): {formatEokwon(targetPropertyResult.costBreakdown.brokerageFeeWon)}</li>
+            <li>이사비(추정): {formatEokwon(targetPropertyResult.costBreakdown.movingCostWon)}</li>
+            <li>기타비용(추정): {formatEokwon(targetPropertyResult.costBreakdown.miscCostWon)}</li>
+            <li className="font-semibold">
+              총 필요자금: {formatEokwon(targetPropertyResult.costBreakdown.totalCashNeededWon)}
+            </li>
           </ul>
           <p className="mt-3 text-xs text-neutral-500">
             이사비·기타비용(법무사/국민주택채권 등)은 공식 수치가 아닌 보수적 추정값이라 실제
@@ -92,12 +90,12 @@ export default function ResultView({ result }: { result: CalcResult }) {
       <section className="rounded-lg border border-neutral-200 p-5">
         <h2 className="text-sm font-medium text-neutral-500">대출 한도 분해</h2>
         <ul className="mt-2 space-y-1 text-sm">
-          <li>LTV 기준 한도: {formatWon(breakdown.ltvLimitWon)}</li>
-          <li>DSR 기준 한도 (스트레스 금리 적용): {formatWon(breakdown.dsrLimitWon)}</li>
+          <li>LTV 기준 한도: {formatEokwon(breakdown.ltvLimitWon)}</li>
+          <li>DSR 기준 한도 (스트레스 금리 적용): {formatEokwon(breakdown.dsrLimitWon)}</li>
           {breakdown.regionCapWon !== null && (
-            <li>지역별 절대 상한: {formatWon(breakdown.regionCapWon)}</li>
+            <li>지역별 절대 상한: {formatEokwon(breakdown.regionCapWon)}</li>
           )}
-          <li className="font-semibold">최종 대출 한도: {formatWon(breakdown.finalLimitWon)}</li>
+          <li className="font-semibold">최종 대출 한도: {formatEokwon(breakdown.finalLimitWon)}</li>
         </ul>
         <p className="mt-3 rounded bg-amber-50 p-3 text-sm text-amber-900">
           <strong>{BINDING_LABEL[breakdown.bindingFactor]}</strong>이(가) 한도를 묶고 있어요.{" "}
