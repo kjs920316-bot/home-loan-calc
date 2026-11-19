@@ -12,51 +12,137 @@ export const DATA_AS_OF =
   "스트레스DSR: 금융위원회 2025-10-14 보도자료 + 2026-11-19 뉴스 교차확인. " +
   "규제지역 시군구 세부 목록은 여전히 수동 확인 중인 임시값.";
 
+export type Province = {
+  code: string;
+  name: string;
+};
+
 export type RegionOption = {
   code: string;
   name: string;
   regulated: boolean;
   /** 금융위 2025-10-14 대책의 "수도권·규제지역" 추가 규제(주담대 가격구간별 한도 차등)가 적용되는 권역인지 */
   metro: boolean;
+  /** 이 지역이 속한 시/도 코드 (주소 선택 UI의 1단계) */
+  provinceCode: string;
 };
 
+export const PROVINCES: Province[] = [
+  { code: "seoul", name: "서울특별시" },
+  { code: "gyeonggi", name: "경기도" },
+  { code: "incheon", name: "인천광역시" },
+  { code: "busan", name: "부산광역시" },
+  { code: "daegu", name: "대구광역시" },
+  { code: "gwangju", name: "광주광역시" },
+  { code: "daejeon", name: "대전광역시" },
+  { code: "ulsan", name: "울산광역시" },
+  { code: "sejong", name: "세종특별자치시" },
+  { code: "gangwon", name: "강원특별자치도" },
+  { code: "chungbuk", name: "충청북도" },
+  { code: "chungnam", name: "충청남도" },
+  { code: "jeonbuk", name: "전북특별자치도" },
+  { code: "jeonnam", name: "전라남도" },
+  { code: "gyeongbuk", name: "경상북도" },
+  { code: "gyeongnam", name: "경상남도" },
+  { code: "jeju", name: "제주특별자치도" },
+];
+
 /**
- * TODO: 전국 시/도 단위 임시 리스트이며, 실제 규제지역 지정은 시/군/구 단위입니다.
- * 확인된 사실(2025-11-19 기준, 공식 고시 원문은 못 찾고 금융위 보도자료·언론보도로 교차 확인):
- *  - 2025-10-15 대책: 서울 25개 구 전역 + 경기 12개 시/군(한강 이남 중심, 분당·과천·하남 등)이
- *    조정대상지역·투기과열지구·토지거래허가구역으로 신규 지정 (2025-10-16/20 시행)
- *  - 2026-06-30: 화성 동탄, 용인 기흥, 구리 추가 지정
- *  - 즉, "경기도 전역"이 규제지역인 것이 아니라 일부 시/군만 해당 — 아래 regulated:true는
- *    과대추정(더 엄격하게 적용되는 방향의 단순화)입니다. 금융 조언 도구에서 한도를 과대평가하는
- *    것보다 안전하다고 판단해 일부러 이 방향으로 단순화했습니다. 정확한 시군구 판정은 Phase 2.
- *  - 국토교통부가 구조화된 Open API(지정 현황을 기계판독 가능한 형태)로 제공하는지 법제처
- *    Open API, 공공데이터포털, 한국부동산원 R-ONE, VWorld, 토지이음을 모두 찾아봤지만
- *    확인하지 못했습니다. 규제지역 지정이 수시 행정 고시(관보·보도자료)로 이루어지기 때문으로
- *    보이며, 지금 단계에서는 사람이 직접 보도자료를 보고 갱신하는 방법밖에 없습니다.
+ * 시/군/구 단위 규제지역 목록. 확인된 사실(2026-11-19 기준, 언론보도·정책브리핑으로 교차 확인,
+ * 국토교통부 공식 고시 원문 자체는 구조화된 형태로 못 찾음 — 상세 내용은 SPEC.md 참고):
+ *  - 2025-10-15 대책: 서울 25개 구 전역 + 경기 12곳이 조정대상지역·투기과열지구·토지거래허가구역
+ *    으로 신규 지정 (2025-10-16/20 시행). 경기 12곳: 과천시, 광명시, 성남시(분당·수정·중원구),
+ *    수원시(영통·장안·팔달구), 안양시(동안구), 용인시(수지구), 의왕시, 하남시
+ *  - 2026-07-01: 화성시(동탄구), 용인시(기흥구), 구리시 추가 지정
+ *  - 서울/경기 외 지역은 규제지역으로 지정된 사례를 찾지 못해 전부 비규제로 둡니다.
+ *  - "일부 시는 시 전체, 일부 시는 특정 구만" 지정되어 있어 구 단위까지 표시가 필요한 곳만
+ *    세분화하고, 나머지 시/도는 시/도 단위 그대로 둡니다(그 안에서 지역이 갈리는 사례가
+ *    확인되지 않았기 때문).
+ *  - 매일 자동으로 금융위/국토부 새 발표를 체크하는 루틴을 돌리고 있지만, 이 목록 자체를
+ *    자동으로 갱신하진 않습니다 — 변경이 감지되면 사람이 이 파일을 직접 고쳐야 합니다.
  */
 export const REGIONS: RegionOption[] = [
-  { code: "seoul", name: "서울특별시", regulated: true, metro: true },
-  { code: "gyeonggi", name: "경기도", regulated: true, metro: true },
-  { code: "incheon", name: "인천광역시", regulated: false, metro: true },
-  { code: "busan", name: "부산광역시", regulated: false, metro: false },
-  { code: "daegu", name: "대구광역시", regulated: false, metro: false },
-  { code: "gwangju", name: "광주광역시", regulated: false, metro: false },
-  { code: "daejeon", name: "대전광역시", regulated: false, metro: false },
-  { code: "ulsan", name: "울산광역시", regulated: false, metro: false },
-  { code: "sejong", name: "세종특별자치시", regulated: true, metro: false },
-  { code: "gangwon", name: "강원특별자치도", regulated: false, metro: false },
-  { code: "chungbuk", name: "충청북도", regulated: false, metro: false },
-  { code: "chungnam", name: "충청남도", regulated: false, metro: false },
-  { code: "jeonbuk", name: "전북특별자치도", regulated: false, metro: false },
-  { code: "jeonnam", name: "전라남도", regulated: false, metro: false },
-  { code: "gyeongbuk", name: "경상북도", regulated: false, metro: false },
-  { code: "gyeongnam", name: "경상남도", regulated: false, metro: false },
-  { code: "jeju", name: "제주특별자치도", regulated: false, metro: false },
+  // 서울특별시 — 25개 자치구 전역 규제지역 (2025-10-15 지정)
+  { code: "seoul-gangnam", name: "서울 강남구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-seocho", name: "서울 서초구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-songpa", name: "서울 송파구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-yongsan", name: "서울 용산구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-gangdong", name: "서울 강동구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-gangbuk", name: "서울 강북구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-gangseo", name: "서울 강서구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-gwanak", name: "서울 관악구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-gwangjin", name: "서울 광진구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-guro", name: "서울 구로구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-geumcheon", name: "서울 금천구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-nowon", name: "서울 노원구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-dobong", name: "서울 도봉구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-dongdaemun", name: "서울 동대문구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-dongjak", name: "서울 동작구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-mapo", name: "서울 마포구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-seodaemun", name: "서울 서대문구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-seongdong", name: "서울 성동구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-seongbuk", name: "서울 성북구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-yangcheon", name: "서울 양천구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-yeongdeungpo", name: "서울 영등포구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-eunpyeong", name: "서울 은평구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-jongno", name: "서울 종로구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-jung", name: "서울 중구", regulated: true, metro: true, provinceCode: "seoul" },
+  { code: "seoul-jungnang", name: "서울 중랑구", regulated: true, metro: true, provinceCode: "seoul" },
+
+  // 경기도 — 규제지역으로 지정된 곳만 구 단위까지 세분화, 나머지는 "그 외 경기도 지역" 하나로 묶음
+  { code: "gyeonggi-gwacheon", name: "과천시", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-gwangmyeong", name: "광명시", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-seongnam-bundang", name: "성남시 분당구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-seongnam-sujeong", name: "성남시 수정구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-seongnam-jungwon", name: "성남시 중원구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-suwon-yeongtong", name: "수원시 영통구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-suwon-jangan", name: "수원시 장안구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-suwon-paldal", name: "수원시 팔달구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-anyang-dongan", name: "안양시 동안구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-yongin-suji", name: "용인시 수지구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-yongin-giheung", name: "용인시 기흥구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-uiwang", name: "의왕시", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-hanam", name: "하남시", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-hwaseong-dongtan", name: "화성시 동탄구", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-guri", name: "구리시", regulated: true, metro: true, provinceCode: "gyeonggi" },
+  { code: "gyeonggi-other", name: "그 외 경기도 지역", regulated: false, metro: true, provinceCode: "gyeonggi" },
+
+  // 서울/경기 외 — 규제지역 지정 사례를 찾지 못해 시/도 단위 그대로 비규제로 둠
+  { code: "incheon", name: "인천광역시", regulated: false, metro: true, provinceCode: "incheon" },
+  { code: "busan", name: "부산광역시", regulated: false, metro: false, provinceCode: "busan" },
+  { code: "daegu", name: "대구광역시", regulated: false, metro: false, provinceCode: "daegu" },
+  { code: "gwangju", name: "광주광역시", regulated: false, metro: false, provinceCode: "gwangju" },
+  { code: "daejeon", name: "대전광역시", regulated: false, metro: false, provinceCode: "daejeon" },
+  { code: "ulsan", name: "울산광역시", regulated: false, metro: false, provinceCode: "ulsan" },
+  { code: "sejong", name: "세종특별자치시", regulated: true, metro: false, provinceCode: "sejong" },
+  { code: "gangwon", name: "강원특별자치도", regulated: false, metro: false, provinceCode: "gangwon" },
+  { code: "chungbuk", name: "충청북도", regulated: false, metro: false, provinceCode: "chungbuk" },
+  { code: "chungnam", name: "충청남도", regulated: false, metro: false, provinceCode: "chungnam" },
+  { code: "jeonbuk", name: "전북특별자치도", regulated: false, metro: false, provinceCode: "jeonbuk" },
+  { code: "jeonnam", name: "전라남도", regulated: false, metro: false, provinceCode: "jeonnam" },
+  { code: "gyeongbuk", name: "경상북도", regulated: false, metro: false, provinceCode: "gyeongbuk" },
+  { code: "gyeongnam", name: "경상남도", regulated: false, metro: false, provinceCode: "gyeongnam" },
+  { code: "jeju", name: "제주특별자치도", regulated: false, metro: false, provinceCode: "jeju" },
 ];
 
 export function getRegion(regionCode: string): RegionOption {
   return REGIONS.find((r) => r.code === regionCode) ?? REGIONS[0];
 }
+
+export function getRegionsByProvince(provinceCode: string): RegionOption[] {
+  return REGIONS.filter((r) => r.provinceCode === provinceCode);
+}
+
+/**
+ * 규제지역으로 묶이면 실제로 무엇이 달라지는지에 대한 설명. 이번 세션에서 직접 확인한
+ * 조문/보도자료 내용을 그대로 요약한 것이라 출처가 각 규정값 주석과 같습니다.
+ */
+export const REGULATED_AREA_EXPLANATION: string[] = [
+  "LTV(주택담보대출 한도)가 70%에서 50%로 낮아져요. 다주택자가 집을 추가로 살 때는 30%까지 더 낮아져요.",
+  "DSR(소득 대비 상환 비율) 계산 시 적용하는 가산금리(스트레스 금리)가 1.5%p에서 3.0%p로 올라가서, 실제 대출 가능 금액이 더 줄어요.",
+  "수도권 규제지역은 집값에 따라 대출 한도 자체가 추가로 제한돼요 (15억 이하 6억, 15~25억 4억, 25억 초과 2억).",
+  "다주택자가 규제지역에서 추가로 집을 사는 경우 취득세도 더 높게(중과) 부과돼요.",
+];
 
 type HousingStatusLike = "none" | "one" | "multiple";
 

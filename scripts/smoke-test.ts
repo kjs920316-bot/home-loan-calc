@@ -3,7 +3,7 @@ import { Answers } from "../src/lib/types";
 
 const baseAnswers: Answers = {
   housingStatus: "none",
-  regionCode: "seoul",
+  regionCode: "seoul-gangnam",
   assetsWon: 300_000_000,
   annualGrossIncomeWon: 70_000_000,
   existingDebt: { hasExistingDebt: false, monthlyPaymentWon: 0 },
@@ -19,7 +19,7 @@ const cases: Case[] = [
   { name: "일반 케이스 (무주택, 서울, 기혼, 2세 이하 자녀)", answers: baseAnswers },
   {
     name: "다주택자 + 규제지역 (LTV 30%로 축소, 대출 자체는 가능)",
-    answers: { ...baseAnswers, housingStatus: "multiple", regionCode: "seoul" },
+    answers: { ...baseAnswers, housingStatus: "multiple", regionCode: "seoul-gangnam" },
   },
   {
     name: "다주택자 + 비규제지역 (LTV 60%)",

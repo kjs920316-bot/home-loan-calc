@@ -2,7 +2,14 @@
 
 import { useState } from "react";
 import { Answers, HousingStatus } from "@/lib/types";
-import { REGIONS, DEFAULT_INTEREST_RATE_PERCENT } from "@/lib/regulations";
+import {
+  DEFAULT_INTEREST_RATE_PERCENT,
+  PROVINCES,
+  REGIONS,
+  REGULATED_AREA_EXPLANATION,
+  getRegion,
+  getRegionsByProvince,
+} from "@/lib/regulations";
 import { calculate } from "@/lib/calc";
 import ResultView from "./ResultView";
 import MoneyInput from "./MoneyInput";
@@ -84,6 +91,72 @@ function OptionButton({
   );
 }
 
+function RegionPicker({ regionCode, onChange }: { regionCode: string; onChange: (code: string) => void }) {
+  const currentRegion = getRegion(regionCode);
+  const [provinceCode, setProvinceCode] = useState(currentRegion.provinceCode);
+  const districts = getRegionsByProvince(provinceCode);
+
+  return (
+    <div className="space-y-3">
+      <label className="block text-sm text-neutral-600">
+        시/도
+        <select
+          value={provinceCode}
+          onChange={(e) => {
+            const nextProvinceCode = e.target.value;
+            setProvinceCode(nextProvinceCode);
+            const firstDistrict = getRegionsByProvince(nextProvinceCode)[0];
+            if (firstDistrict) onChange(firstDistrict.code);
+          }}
+          className="mt-1 w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+        >
+          {PROVINCES.map((p) => (
+            <option key={p.code} value={p.code}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {districts.length > 1 && (
+        <label className="block text-sm text-neutral-600">
+          시/군/구
+          <select
+            value={regionCode}
+            onChange={(e) => onChange(e.target.value)}
+            className="mt-1 w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+          >
+            {districts.map((d) => (
+              <option key={d.code} value={d.code}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      <p className={`text-sm font-medium ${currentRegion.regulated ? "text-red-600" : "text-neutral-500"}`}>
+        {currentRegion.name} — {currentRegion.regulated ? "규제지역" : "비규제지역"}
+      </p>
+
+      <details className="rounded border border-neutral-200 p-3 text-xs text-neutral-500">
+        <summary className="cursor-pointer select-none text-neutral-600">규제지역이면 뭐가 달라지나요?</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-4">
+          {REGULATED_AREA_EXPLANATION.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </details>
+
+      <p className="text-xs text-neutral-400">
+        동 단위까지는 공식 데이터를 구조화된 형태로 찾지 못해서 시/군/구 단위까지만 제공해요.
+        서울 25개구 전역과 경기도 일부 지역(목록에 있는 곳)만 규제지역이고, 나머지는 비규제로
+        처리해요.
+      </p>
+    </div>
+  );
+}
+
 export default function QuestionFlow() {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Answers>(DEFAULT_ANSWERS);
@@ -136,17 +209,10 @@ export default function QuestionFlow() {
     case 1:
       return (
         <StepShell key={step} step={2} title="매수 예정 지역은?" onBack={back} onNext={next}>
-          <div className="space-y-2">
-            {REGIONS.map((r) => (
-              <OptionButton
-                key={r.code}
-                selected={answers.regionCode === r.code}
-                onClick={() => setAnswers({ ...answers, regionCode: r.code })}
-              >
-                {r.name} {r.regulated ? "(규제지역)" : "(비규제지역)"}
-              </OptionButton>
-            ))}
-          </div>
+          <RegionPicker
+            regionCode={answers.regionCode}
+            onChange={(code) => setAnswers({ ...answers, regionCode: code })}
+          />
         </StepShell>
       );
 

@@ -8,7 +8,8 @@ import { Answers, CalcResultOk, HousingStatus } from "../src/lib/types";
 import { REGIONS } from "../src/lib/regulations";
 
 const HOUSING_STATUSES: HousingStatus[] = ["none", "one", "multiple"];
-const REGION_SAMPLE = ["seoul", "gyeonggi", "incheon", "busan", "sejong", "jeju"]; // 규제+수도권 / 규제+수도권 / 비규제+수도권 / 비규제+비수도권 / 규제+비수도권 / 비규제+비수도권
+// 규제+수도권 / 규제+수도권(경기) / 비규제+수도권(경기 그외) / 비규제+수도권(인천) / 비규제+비수도권 / 규제+비수도권(세종) / 비규제+비수도권
+const REGION_SAMPLE = ["seoul-gangnam", "gyeonggi-gwacheon", "gyeonggi-other", "incheon", "busan", "sejong", "jeju"];
 const ASSET_SAMPLE = [0, 10_000_000, 100_000_000, 500_000_000, 3_000_000_000];
 const INCOME_SAMPLE = [0, 20_000_000, 60_000_000, 150_000_000, 500_000_000];
 const RATE_SAMPLE = [0, 2.5, 4.5, 10];
