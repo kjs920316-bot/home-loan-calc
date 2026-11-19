@@ -232,6 +232,44 @@ export default function QuestionFlow() {
                 신용대출 등은 실제 상환방식과 무관하게 DSR 산정 시 불리하게 반영될 수 있어요. 모를
                 경우 대략적인 월 상환액을 입력해주세요.
               </p>
+
+              {answers.housingStatus !== "none" && (
+                <div className="space-y-2 border-t border-neutral-200 pt-3">
+                  <p className="text-sm text-neutral-600">
+                    이 중 지금 살고 계신 집의 주택담보대출이 있다면, 새 집을 사기 전(또는 동시)에
+                    그 집을 팔아서 상환할 예정인가요?
+                  </p>
+                  <div className="flex gap-2">
+                    <OptionButton
+                      selected={answers.existingDebt.willBeSettledBySaleBeforeNewLoan === true}
+                      onClick={() =>
+                        setAnswers({
+                          ...answers,
+                          existingDebt: { ...answers.existingDebt, willBeSettledBySaleBeforeNewLoan: true },
+                        })
+                      }
+                    >
+                      네, 매도하면서 상환돼요
+                    </OptionButton>
+                    <OptionButton
+                      selected={!answers.existingDebt.willBeSettledBySaleBeforeNewLoan}
+                      onClick={() =>
+                        setAnswers({
+                          ...answers,
+                          existingDebt: { ...answers.existingDebt, willBeSettledBySaleBeforeNewLoan: false },
+                        })
+                      }
+                    >
+                      아니요 (계속 유지되거나, 주택담보대출 아님)
+                    </OptionButton>
+                  </div>
+                  <p className="text-xs text-neutral-400">
+                    매도와 함께 없어질 대출이면 DSR 계산에서 제외해요. 일시적 2주택처럼 새 대출을
+                    먼저 받고 나중에 파는 경우엔 그 기간 동안 두 대출이 같이 잡히니 &quot;아니요&quot;를
+                    선택해주세요.
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </StepShell>

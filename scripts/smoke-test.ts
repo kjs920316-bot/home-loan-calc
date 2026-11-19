@@ -25,10 +25,21 @@ const cases: Case[] = [
     answers: { ...baseAnswers, housingStatus: "multiple", regionCode: "busan" },
   },
   {
-    name: "기존 대출 있음 (월 100만원)",
+    name: "기존 대출 있음 (월 100만원, DSR에 포함)",
     answers: {
       ...baseAnswers,
       existingDebt: { hasExistingDebt: true, monthlyPaymentWon: 1_000_000 },
+    },
+  },
+  {
+    name: "기존 대출 있음 (매도로 상환 예정 → DSR에서 제외, 일반 케이스와 한도 같아야 함)",
+    answers: {
+      ...baseAnswers,
+      existingDebt: {
+        hasExistingDebt: true,
+        monthlyPaymentWon: 1_000_000,
+        willBeSettledBySaleBeforeNewLoan: true,
+      },
     },
   },
   {
@@ -98,6 +109,25 @@ for (const c of cases) {
     failures += 1;
     console.error(`[FAIL] ${c.name} ->`, err);
   }
+}
+
+// 매도로 상환될 기존 대출은 DSR에서 완전히 빠져서, 기존 대출이 아예 없는 케이스와
+// 한도가 정확히 같아야 합니다.
+const baseline = calculate(baseAnswers);
+const excluded = calculate({
+  ...baseAnswers,
+  existingDebt: { hasExistingDebt: true, monthlyPaymentWon: 1_000_000, willBeSettledBySaleBeforeNewLoan: true },
+});
+if (baseline.blocked || excluded.blocked) {
+  failures += 1;
+  console.error("[FAIL] 매도상환 제외 비교 -> 둘 중 하나가 blocked 상태");
+} else if (baseline.breakdown.finalLimitWon !== excluded.breakdown.finalLimitWon) {
+  failures += 1;
+  console.error(
+    `[FAIL] 매도상환 제외 비교 -> baseline=${baseline.breakdown.finalLimitWon}, excluded=${excluded.breakdown.finalLimitWon} (같아야 함)`
+  );
+} else {
+  console.log("[OK] 매도상환 제외 비교 -> 기존 대출 없는 케이스와 한도 일치 확인");
 }
 
 console.log(`\n총 ${cases.length}개 케이스 중 실패 ${failures}개`);

@@ -45,9 +45,14 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
 
   // --- DSR 기준 한도 (스트레스 금리 적용) ---
   const stressRate = rate + getStressDsrAddonPercent(region.regulated);
-  const existingMonthly = answers.existingDebt.hasExistingDebt
-    ? Math.max(0, answers.existingDebt.monthlyPaymentWon || 0)
-    : 0;
+  // 새 대출 심사 시점에 이미 매도·상환되어 없어질 기존 대출이라면 DSR에 넣지 않습니다.
+  // (공식적으로 이름 붙은 "DSR 제외 사유"는 아니고, 그 시점에 실제로 남아있는 빚인지의 문제입니다.
+  // 일시적 2주택처럼 매도 전에 새 대출을 먼저 받는 경우는 그 기간 동안 두 대출이 동시에
+  // 잡히므로 포함해야 합니다.)
+  const existingMonthly =
+    answers.existingDebt.hasExistingDebt && !answers.existingDebt.willBeSettledBySaleBeforeNewLoan
+      ? Math.max(0, answers.existingDebt.monthlyPaymentWon || 0)
+      : 0;
   const maxAnnualDebtService = annualIncome * DSR_RATE_BANK;
   const maxMonthlyDebtService = Math.max(0, maxAnnualDebtService / 12 - existingMonthly);
   const paymentPerWon = monthlyPaymentPerWon(stressRate, loanYears);
