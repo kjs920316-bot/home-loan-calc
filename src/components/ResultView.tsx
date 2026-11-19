@@ -1,6 +1,7 @@
 "use client";
 
 import { CalcResult } from "@/lib/types";
+import { formatEokwon } from "@/lib/money";
 
 function formatWon(won: number): string {
   return `${Math.round(won / 10000).toLocaleString()}만원`;
@@ -43,7 +44,7 @@ export default function ResultView({ result }: { result: CalcResult }) {
       <section className="rounded-lg border border-neutral-200 p-5">
         <h2 className="text-sm font-medium text-neutral-500">예상 매수 가능 가격대</h2>
         <p className="mt-1 text-2xl font-semibold">
-          {formatWon(estimatedAffordableRangeWon[0])} ~ {formatWon(estimatedAffordableRangeWon[1])}
+          {formatEokwon(estimatedAffordableRangeWon[0])} ~ {formatEokwon(estimatedAffordableRangeWon[1])}
         </p>
       </section>
 

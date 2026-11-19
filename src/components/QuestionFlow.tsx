@@ -5,6 +5,7 @@ import { Answers, HousingStatus } from "@/lib/types";
 import { REGIONS, DEFAULT_INTEREST_RATE_PERCENT } from "@/lib/regulations";
 import { calculate } from "@/lib/calc";
 import ResultView from "./ResultView";
+import MoneyInput from "./MoneyInput";
 
 const TOTAL_STEPS = 8;
 
@@ -157,15 +158,12 @@ export default function QuestionFlow() {
           onNext={next}
           nextDisabled={answers.assetsWon <= 0}
         >
-          <input
-            type="number"
-            min={0}
-            placeholder="예: 300000000 (3억원)"
-            value={answers.assetsWon || ""}
-            onChange={(e) => setAnswers({ ...answers, assetsWon: Math.max(0, Number(e.target.value) || 0) })}
-            className="w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+          <MoneyInput
+            placeholder="예: 3.8억 또는 380000000"
+            value={answers.assetsWon}
+            onChange={(won) => setAnswers({ ...answers, assetsWon: won })}
           />
-          <p className="text-xs text-neutral-400">단위: 원 (예: 3억원 → 300000000)</p>
+          <p className="text-xs text-neutral-400">&quot;3.8억&quot;, &quot;3억 8000만&quot;처럼 입력해도 자동으로 숫자로 바뀌어요.</p>
         </StepShell>
       );
 
@@ -178,15 +176,10 @@ export default function QuestionFlow() {
           onNext={next}
           nextDisabled={answers.annualGrossIncomeWon <= 0}
         >
-          <input
-            type="number"
-            min={0}
-            placeholder="예: 60000000 (연 6천만원, 세전)"
-            value={answers.annualGrossIncomeWon || ""}
-            onChange={(e) =>
-              setAnswers({ ...answers, annualGrossIncomeWon: Math.max(0, Number(e.target.value) || 0) })
-            }
-            className="w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+          <MoneyInput
+            placeholder="예: 6천만 또는 60000000"
+            value={answers.annualGrossIncomeWon}
+            onChange={(won) => setAnswers({ ...answers, annualGrossIncomeWon: won })}
           />
           <p className="text-xs text-neutral-400">
             원천징수영수증 상 총급여(세전) 기준으로 입력해주세요. 실수령액(세후)이 아닙니다.
@@ -223,18 +216,13 @@ export default function QuestionFlow() {
             <div className="space-y-2 border-t border-neutral-200 pt-3">
               <label className="block text-sm text-neutral-600">
                 기존 대출 월 원리금상환액 합계(원)
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="예: 500000"
-                  value={answers.existingDebt.monthlyPaymentWon || ""}
-                  onChange={(e) =>
+                <MoneyInput
+                  placeholder="예: 50만 또는 500000"
+                  value={answers.existingDebt.monthlyPaymentWon}
+                  onChange={(won) =>
                     setAnswers({
                       ...answers,
-                      existingDebt: {
-                        ...answers.existingDebt,
-                        monthlyPaymentWon: Math.max(0, Number(e.target.value) || 0),
-                      },
+                      existingDebt: { ...answers.existingDebt, monthlyPaymentWon: won },
                     })
                   }
                   className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
