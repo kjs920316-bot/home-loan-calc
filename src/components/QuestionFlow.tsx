@@ -1,0 +1,394 @@
+"use client";
+
+import { useState } from "react";
+import { Answers, HousingStatus } from "@/lib/types";
+import { REGIONS, DEFAULT_INTEREST_RATE_PERCENT } from "@/lib/regulations";
+import { calculate } from "@/lib/calc";
+import ResultView from "./ResultView";
+
+const TOTAL_STEPS = 8;
+
+const DEFAULT_ANSWERS: Answers = {
+  housingStatus: "none",
+  regionCode: REGIONS[0].code,
+  assetsWon: 0,
+  annualGrossIncomeWon: 0,
+  existingDebt: { hasExistingDebt: false, monthlyPaymentWon: 0 },
+  interestRatePercent: DEFAULT_INTEREST_RATE_PERCENT,
+  marriage: { married: false },
+  children: { hasChildren: false },
+};
+
+function StepShell({
+  step,
+  title,
+  children,
+  onBack,
+  onNext,
+  nextDisabled,
+  nextLabel,
+}: {
+  step: number;
+  title: string;
+  children: React.ReactNode;
+  onBack?: () => void;
+  onNext: () => void;
+  nextDisabled?: boolean;
+  nextLabel?: string;
+}) {
+  return (
+    <div className="space-y-5">
+      <div className="text-xs text-neutral-400">
+        {step} / {TOTAL_STEPS}
+      </div>
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {children}
+      <div className="flex gap-2 pt-2">
+        {onBack && (
+          <button onClick={onBack} className="rounded border border-neutral-300 px-4 py-2 text-sm">
+            이전
+          </button>
+        )}
+        <button
+          onClick={onNext}
+          disabled={nextDisabled}
+          className="rounded bg-neutral-900 px-4 py-2 text-sm text-white disabled:opacity-30"
+        >
+          {nextLabel ?? "다음"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function OptionButton({
+  selected,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`w-full rounded border px-4 py-3 text-left text-sm transition ${
+        selected ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 hover:border-neutral-500"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export default function QuestionFlow() {
+  const [step, setStep] = useState(0);
+  const [answers, setAnswers] = useState<Answers>(DEFAULT_ANSWERS);
+
+  const next = () => setStep((s) => Math.min(s + 1, TOTAL_STEPS));
+  const back = () => setStep((s) => Math.max(s - 1, 0));
+
+  if (step === TOTAL_STEPS) {
+    const result = calculate(answers);
+    return (
+      <div className="space-y-6">
+        <ResultView result={result} />
+        <button
+          onClick={() => {
+            setAnswers(DEFAULT_ANSWERS);
+            setStep(0);
+          }}
+          className="text-sm text-neutral-500 underline"
+        >
+          처음부터 다시 하기
+        </button>
+      </div>
+    );
+  }
+
+  switch (step) {
+    case 0:
+      return (
+        <StepShell step={1} title="현재 주택 보유 현황은?" onNext={next}>
+          <div className="space-y-2">
+            {(
+              [
+                ["none", "무주택"],
+                ["one", "1주택 (일시적 2주택 포함)"],
+                ["multiple", "다주택"],
+              ] as [HousingStatus, string][]
+            ).map(([value, label]) => (
+              <OptionButton
+                key={value}
+                selected={answers.housingStatus === value}
+                onClick={() => setAnswers({ ...answers, housingStatus: value })}
+              >
+                {label}
+              </OptionButton>
+            ))}
+          </div>
+        </StepShell>
+      );
+
+    case 1:
+      return (
+        <StepShell step={2} title="매수 예정 지역은?" onBack={back} onNext={next}>
+          <div className="space-y-2">
+            {REGIONS.map((r) => (
+              <OptionButton
+                key={r.code}
+                selected={answers.regionCode === r.code}
+                onClick={() => setAnswers({ ...answers, regionCode: r.code })}
+              >
+                {r.name} {r.regulated ? "(규제지역)" : "(비규제지역)"}
+              </OptionButton>
+            ))}
+          </div>
+        </StepShell>
+      );
+
+    case 2:
+      return (
+        <StepShell
+          step={3}
+          title="현재 보유 자산(자기자본)은 얼마인가요?"
+          onBack={back}
+          onNext={next}
+          nextDisabled={answers.assetsWon <= 0}
+        >
+          <input
+            type="number"
+            min={0}
+            placeholder="예: 300000000 (3억원)"
+            value={answers.assetsWon || ""}
+            onChange={(e) => setAnswers({ ...answers, assetsWon: Math.max(0, Number(e.target.value) || 0) })}
+            className="w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+          />
+          <p className="text-xs text-neutral-400">단위: 원 (예: 3억원 → 300000000)</p>
+        </StepShell>
+      );
+
+    case 3:
+      return (
+        <StepShell
+          step={4}
+          title="세전 연소득은 얼마인가요?"
+          onBack={back}
+          onNext={next}
+          nextDisabled={answers.annualGrossIncomeWon <= 0}
+        >
+          <input
+            type="number"
+            min={0}
+            placeholder="예: 60000000 (연 6천만원, 세전)"
+            value={answers.annualGrossIncomeWon || ""}
+            onChange={(e) =>
+              setAnswers({ ...answers, annualGrossIncomeWon: Math.max(0, Number(e.target.value) || 0) })
+            }
+            className="w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+          />
+          <p className="text-xs text-neutral-400">
+            원천징수영수증 상 총급여(세전) 기준으로 입력해주세요. 실수령액(세후)이 아닙니다.
+          </p>
+        </StepShell>
+      );
+
+    case 4:
+      return (
+        <StepShell step={5} title="현재 기존 대출이 있나요?" onBack={back} onNext={next}>
+          <div className="space-y-2">
+            <OptionButton
+              selected={!answers.existingDebt.hasExistingDebt}
+              onClick={() =>
+                setAnswers({ ...answers, existingDebt: { hasExistingDebt: false, monthlyPaymentWon: 0 } })
+              }
+            >
+              없어요
+            </OptionButton>
+            <OptionButton
+              selected={answers.existingDebt.hasExistingDebt}
+              onClick={() =>
+                setAnswers({
+                  ...answers,
+                  existingDebt: { hasExistingDebt: true, monthlyPaymentWon: answers.existingDebt.monthlyPaymentWon },
+                })
+              }
+            >
+              있어요 (신용대출, 카드론, 자동차할부, 기존 주담대 등)
+            </OptionButton>
+          </div>
+
+          {answers.existingDebt.hasExistingDebt && (
+            <div className="space-y-2 border-t border-neutral-200 pt-3">
+              <label className="block text-sm text-neutral-600">
+                기존 대출 월 원리금상환액 합계(원)
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="예: 500000"
+                  value={answers.existingDebt.monthlyPaymentWon || ""}
+                  onChange={(e) =>
+                    setAnswers({
+                      ...answers,
+                      existingDebt: {
+                        ...answers.existingDebt,
+                        monthlyPaymentWon: Math.max(0, Number(e.target.value) || 0),
+                      },
+                    })
+                  }
+                  className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                />
+              </label>
+              <p className="text-xs text-neutral-400">
+                신용대출 등은 실제 상환방식과 무관하게 DSR 산정 시 불리하게 반영될 수 있어요. 모를
+                경우 대략적인 월 상환액을 입력해주세요.
+              </p>
+            </div>
+          )}
+        </StepShell>
+      );
+
+    case 5:
+      return (
+        <StepShell step={6} title="적용할 대출 금리는 몇 %인가요?" onBack={back} onNext={next}>
+          <input
+            type="number"
+            min={0}
+            step={0.1}
+            value={answers.interestRatePercent}
+            onChange={(e) =>
+              setAnswers({
+                ...answers,
+                interestRatePercent: Math.max(0, Number(e.target.value) || DEFAULT_INTEREST_RATE_PERCENT),
+              })
+            }
+            className="w-full rounded border border-neutral-300 px-4 py-3 text-sm"
+          />
+          <p className="text-xs text-neutral-400">
+            기본값 {DEFAULT_INTEREST_RATE_PERCENT}%가 적용돼요. DSR 계산 시에는 여기에 스트레스
+            가산금리가 자동으로 더해집니다(TODO: 공식 수치 확인 전 임시값).
+          </p>
+        </StepShell>
+      );
+
+    case 6:
+      return (
+        <StepShell step={7} title="결혼하셨나요?" onBack={back} onNext={next}>
+          <div className="space-y-2">
+            <OptionButton
+              selected={!answers.marriage.married}
+              onClick={() => setAnswers({ ...answers, marriage: { married: false } })}
+            >
+              아니요
+            </OptionButton>
+            <OptionButton
+              selected={answers.marriage.married}
+              onClick={() =>
+                setAnswers({ ...answers, marriage: { married: true, registered: true, yearsSinceMarriage: 0 } })
+              }
+            >
+              네
+            </OptionButton>
+          </div>
+
+          {answers.marriage.married && (
+            <div className="space-y-3 border-t border-neutral-200 pt-3">
+              <label className="block text-sm text-neutral-600">
+                혼인신고를 하셨나요?
+                <div className="mt-1 flex gap-2">
+                  <OptionButton
+                    selected={answers.marriage.registered === true}
+                    onClick={() => setAnswers({ ...answers, marriage: { ...answers.marriage, registered: true } })}
+                  >
+                    했어요
+                  </OptionButton>
+                  <OptionButton
+                    selected={answers.marriage.registered === false}
+                    onClick={() => setAnswers({ ...answers, marriage: { ...answers.marriage, registered: false } })}
+                  >
+                    아직이요
+                  </OptionButton>
+                </div>
+              </label>
+              <label className="block text-sm text-neutral-600">
+                혼인신고 후 몇 년 지났나요?
+                <input
+                  type="number"
+                  min={0}
+                  value={answers.marriage.yearsSinceMarriage ?? 0}
+                  onChange={(e) =>
+                    setAnswers({
+                      ...answers,
+                      marriage: { ...answers.marriage, yearsSinceMarriage: Math.max(0, Number(e.target.value) || 0) },
+                    })
+                  }
+                  className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                />
+              </label>
+            </div>
+          )}
+        </StepShell>
+      );
+
+    case 7:
+      return (
+        <StepShell
+          step={8}
+          title="자녀가 있나요? (출산 예정 포함)"
+          onBack={back}
+          onNext={next}
+          nextLabel="결과 보기"
+        >
+          <div className="space-y-2">
+            <OptionButton
+              selected={!answers.children.hasChildren}
+              onClick={() => setAnswers({ ...answers, children: { hasChildren: false } })}
+            >
+              없어요
+            </OptionButton>
+            <OptionButton
+              selected={answers.children.hasChildren}
+              onClick={() => setAnswers({ ...answers, children: { hasChildren: true, count: 1, hasChildUnder2: false } })}
+            >
+              있어요
+            </OptionButton>
+          </div>
+
+          {answers.children.hasChildren && (
+            <div className="space-y-3 border-t border-neutral-200 pt-3">
+              <label className="block text-sm text-neutral-600">
+                자녀 수
+                <input
+                  type="number"
+                  min={1}
+                  value={answers.children.count ?? 1}
+                  onChange={(e) =>
+                    setAnswers({ ...answers, children: { ...answers.children, count: Math.max(1, Number(e.target.value) || 1) } })
+                  }
+                  className="mt-1 w-full rounded border border-neutral-300 px-4 py-2 text-sm"
+                />
+              </label>
+              <div className="flex gap-2">
+                <OptionButton
+                  selected={answers.children.hasChildUnder2 === true}
+                  onClick={() => setAnswers({ ...answers, children: { ...answers.children, hasChildUnder2: true } })}
+                >
+                  2세 이하 자녀 있음
+                </OptionButton>
+                <OptionButton
+                  selected={answers.children.hasChildUnder2 === false}
+                  onClick={() => setAnswers({ ...answers, children: { ...answers.children, hasChildUnder2: false } })}
+                >
+                  없음
+                </OptionButton>
+              </div>
+            </div>
+          )}
+        </StepShell>
+      );
+
+    default:
+      return null;
+  }
+}

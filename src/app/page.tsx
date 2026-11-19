@@ -1,0 +1,13 @@
+import QuestionFlow from "@/components/QuestionFlow";
+
+export default function Home() {
+  return (
+    <div className="flex flex-1 justify-center bg-zinc-50 px-4 py-10">
+      <main className="w-full max-w-md">
+        <h1 className="mb-1 text-xl font-bold">내집나침반</h1>
+        <p className="mb-6 text-sm text-neutral-500">몇 가지 질문으로 예상 매수 가능 가격대를 확인해보세요</p>
+        <QuestionFlow />
+      </main>
+    </div>
+  );
+}

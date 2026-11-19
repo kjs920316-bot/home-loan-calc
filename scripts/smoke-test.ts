@@ -1,0 +1,106 @@
+import { calculate } from "../src/lib/calc";
+import { Answers } from "../src/lib/types";
+
+const baseAnswers: Answers = {
+  housingStatus: "none",
+  regionCode: "seoul",
+  assetsWon: 300_000_000,
+  annualGrossIncomeWon: 70_000_000,
+  existingDebt: { hasExistingDebt: false, monthlyPaymentWon: 0 },
+  interestRatePercent: 4.5,
+  marriage: { married: true, registered: true, yearsSinceMarriage: 2 },
+  children: { hasChildren: true, count: 1, hasChildUnder2: true },
+};
+
+type Case = { name: string; answers: Answers };
+
+const cases: Case[] = [
+  { name: "일반 케이스 (무주택, 서울, 기혼, 2세 이하 자녀)", answers: baseAnswers },
+  {
+    name: "다주택자 + 규제지역 (LTV 30%로 축소, 대출 자체는 가능)",
+    answers: { ...baseAnswers, housingStatus: "multiple", regionCode: "seoul" },
+  },
+  {
+    name: "다주택자 + 비규제지역 (LTV 60%)",
+    answers: { ...baseAnswers, housingStatus: "multiple", regionCode: "busan" },
+  },
+  {
+    name: "기존 대출 있음 (월 100만원)",
+    answers: {
+      ...baseAnswers,
+      existingDebt: { hasExistingDebt: true, monthlyPaymentWon: 1_000_000 },
+    },
+  },
+  {
+    name: "소득 0원 (경계값)",
+    answers: { ...baseAnswers, annualGrossIncomeWon: 0 },
+  },
+  {
+    name: "자산 0원 (경계값)",
+    answers: { ...baseAnswers, assetsWon: 0 },
+  },
+  {
+    name: "금리 0% (경계값, division-by-zero 방어 확인)",
+    answers: { ...baseAnswers, interestRatePercent: 0 },
+  },
+  {
+    name: "기존 대출이 소득 대비 과도하게 큰 경우 (음수 방어 확인)",
+    answers: {
+      ...baseAnswers,
+      annualGrossIncomeWon: 30_000_000,
+      existingDebt: { hasExistingDebt: true, monthlyPaymentWon: 2_000_000 },
+    },
+  },
+  {
+    name: "미혼, 무자녀, 1주택, 비규제지역",
+    answers: {
+      ...baseAnswers,
+      housingStatus: "one",
+      regionCode: "gangwon",
+      marriage: { married: false },
+      children: { hasChildren: false },
+    },
+  },
+];
+
+let failures = 0;
+
+for (const c of cases) {
+  try {
+    const result = calculate(c.answers);
+    if (result.blocked) {
+      console.log(`[OK] ${c.name} -> BLOCKED: ${result.reason}`);
+      continue;
+    }
+    const { breakdown, estimatedAffordableRangeWon, recommendations } = result;
+
+    if (!Number.isFinite(breakdown.finalLimitWon) || breakdown.finalLimitWon < 0) {
+      throw new Error(`finalLimitWon 비정상 값: ${breakdown.finalLimitWon}`);
+    }
+    if (
+      !Number.isFinite(estimatedAffordableRangeWon[0]) ||
+      !Number.isFinite(estimatedAffordableRangeWon[1]) ||
+      estimatedAffordableRangeWon[0] < 0
+    ) {
+      throw new Error(`estimatedAffordableRangeWon 비정상 값: ${estimatedAffordableRangeWon}`);
+    }
+    if (recommendations.length === 0) {
+      throw new Error("recommendations가 비어있음");
+    }
+
+    console.log(
+      `[OK] ${c.name} -> 최종한도=${Math.round(breakdown.finalLimitWon / 10000)}만원, ` +
+        `매수가능가=${Math.round(estimatedAffordableRangeWon[0] / 10000)}~${Math.round(
+          estimatedAffordableRangeWon[1] / 10000
+        )}만원, 묶는요인=${breakdown.bindingFactor}, 추천상품수=${recommendations.length}`
+    );
+  } catch (err) {
+    failures += 1;
+    console.error(`[FAIL] ${c.name} ->`, err);
+  }
+}
+
+console.log(`\n총 ${cases.length}개 케이스 중 실패 ${failures}개`);
+if (failures > 0) {
+  process.exit(1);
+}
