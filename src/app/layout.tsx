@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "내집나침반",
-  description: "몇 가지 질문으로 예상 매수 가능 가격대와 적합한 대출상품을 확인해보세요.",
+  title: "내한도확인 - 부동산 매수 계산기",
+  description: "몇 가지 질문으로 내 대출 한도와 예상 매수 가능 가격대를 확인해보세요.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

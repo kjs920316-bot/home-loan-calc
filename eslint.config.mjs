@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Capacitor 네이티브 Android 프로젝트 — 여기 안에 Next.js 빌드 산출물이 통째로
+    // 복사돼 들어가는데(android/app/build/...), 위 "build/**"는 최상위 build/만
+    // 잡아서 이 중첩된 경로는 안 걸러짐.
+    "android/**",
   ]),
 ]);
 
