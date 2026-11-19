@@ -1,5 +1,11 @@
 # 주택 매수 가능 금액 계산기 — Phase 1 스펙
 
+## 배포 정보
+- 라이브 URL: https://home-loan-calc-eosin.vercel.app/
+- GitHub(비공개): https://github.com/kjs920316-bot/home-loan-calc (home-loan-calc 폴더만 분리해서 올림 — 상위 작업공간 레포에는 auto-trading 등 민감한 프로젝트가 섞여있어 따로 뺌)
+- Vercel에 GitHub 연동으로 배포 — main 브랜치에 push하면 자동 재배포됨
+- 2026-11-19 배포, 1단계 질문 화면 렌더링 확인 완료
+
 ## 목적
 사용자가 5~8개 질문에 답하면, (1) 예상 매수 가능 가격대, (2) 적합한 대출 상품 추천을 보여주는 웹앱.
 **단순 참고용 계산기** — 대출 실행/알선 없음, 개인정보 저장 없음(클라이언트 계산만).
