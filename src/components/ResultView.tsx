@@ -54,12 +54,19 @@ export default function ResultView({ result }: { result: CalcResult }) {
 
           {!targetPropertyResult.feasible && (
             <p className="mt-1 text-sm text-red-900">
+              {targetPropertyResult.isGapInvestment ? "전세보증금을 제외하고도" : "대출을 최대로 받아도"}{" "}
               자기자본이 <strong>{formatEokwon(targetPropertyResult.shortfallWon)}</strong> 부족해요.
             </p>
           )}
 
           <ul className="mt-3 space-y-1 text-sm">
-            <li>필요 자기자본: {formatEokwon(targetPropertyResult.costBreakdown.requiredEquityWon)}</li>
+            <li>
+              필요 자기자본
+              <span className="text-neutral-400">
+                {targetPropertyResult.isGapInvestment ? "(전세보증금 제외)" : "(대출 최대로 받았을 때 기준)"}
+              </span>
+              : {formatEokwon(targetPropertyResult.costBreakdown.requiredEquityWon)}
+            </li>
             {targetPropertyResult.isGapInvestment ? (
               <li>전세보증금: {formatEokwon(targetPropertyResult.costBreakdown.jeonseDepositWon)}</li>
             ) : (
@@ -76,6 +83,14 @@ export default function ResultView({ result }: { result: CalcResult }) {
           <p className="mt-3 text-xs text-neutral-500">
             이사비·기타비용(법무사/국민주택채권 등)은 공식 수치가 아닌 보수적 추정값이라 실제
             견적과 차이가 날 수 있어요.
+            {!targetPropertyResult.isGapInvestment && (
+              <>
+                {" "}
+                참고로 부족한 자본을 목표가에서 그대로 뺀 값은 아래 &quot;예상 매수 가능
+                가격대&quot;와 정확히 일치하지 않을 수 있어요 — 가격이 높을수록 받을 수 있는
+                대출(LTV)도 같이 커지기 때문에, 두 수치는 1:1로 비례하지 않아요.
+              </>
+            )}
           </p>
         </section>
       )}

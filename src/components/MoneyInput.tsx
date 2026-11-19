@@ -19,7 +19,6 @@ export default function MoneyInput({
   return (
     <input
       type="text"
-      inputMode="decimal"
       placeholder={placeholder}
       value={text}
       onChange={(e) => {
