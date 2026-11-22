@@ -162,10 +162,34 @@ type HousingStatusLike = "none" | "one" | "multiple";
  * "강화LTV 40%"도 마찬가지로, 2026-09-29 개정(현행 50%)으로 이미 완화되어 더 이상 유효하지
  * 않았던 것으로 확인됩니다. (이번 일로, 보도자료보다 "현행" 행정규칙 원문을 우선 신뢰하기로.)
  */
-export function getLtvPercent(housingStatus: HousingStatusLike, regulated: boolean): number {
+export function getLtvPercent(housingStatus: HousingStatusLike, regulated: boolean, firstTimeBuyer = false): number {
+  if (housingStatus === "none" && firstTimeBuyer) return FIRST_TIME_BUYER_LTV_PERCENT;
   if (housingStatus === "multiple") return regulated ? 0.3 : 0.6;
   return regulated ? 0.5 : 0.7;
 }
+
+/**
+ * 출처: 은행업감독규정 별표6 제2장 2호바목(2) — 법제처 Open API(target=admrul)로 2026-11-22
+ * 직접 조회한 현행 조문(행정규칙 2026-09-29 개정/2026-10-02 시행) 원문:
+ * "생애최초주택구매자의 주택구입 목적 주택담보대출의 경우에는 담보인정비율을 80% 이내에서
+ * 취급할 수 있다. 다만, 이 경우 주택담보대출금액은 6억원을 초과할 수 없다."
+ * "생애최초주택구매자"는 같은 별표 1호로목 정의: "세대 구성원 모두가 과거에 주택을 소유한
+ * 사실이 없는 자". 조문에는 규제지역/비규제지역 구분이 없어 동일하게 80%/6억원을 적용함.
+ *
+ * 참고(의도적으로 미반영): 2025-06-27 금융위 "가계부채 관리 강화 방안" 등 일부 보도자료·
+ * 언론 기사는 수도권·규제지역 생애최초 LTV를 70%로 낮췄다고 전하지만, 법제처에 등록된 별표6
+ * 현행 조문(가장 최근 개정일 2026-09-29) 자체에는 그런 지역 구분이 없음. 이 코드베이스는
+ * 기존에도 "보도자료보다 현행 행정규칙 원문을 우선"하는 원칙을 썼으므로(LTV 50%/70% 정정
+ * 사례 참고) 동일하게 조문 원문(80%/6억)을 기본값으로 쓰고, 실제로는 은행이 내부 가이드라인상
+ * 더 낮게(예: 70%) 적용할 수 있다는 점을 결과 화면에 안내 문구로 명시함.
+ */
+export const FIRST_TIME_BUYER_LTV_PERCENT = 0.8;
+export const FIRST_TIME_BUYER_LOAN_CAP_WON = 600_000_000; // 6억원
+export const FIRST_TIME_BUYER_LTV_SOURCE =
+  "은행업감독규정 별표6 제2장 2호바목(2) (법제처 Open API 확인, 2026-09-29 개정본)";
+export const FIRST_TIME_BUYER_LTV_CAVEAT =
+  "일부 은행은 수도권·규제지역에서 2025-06-27 금융위 가계부채 관리방안 등을 근거로 이보다 낮은 " +
+  "비율(예: 70%)을 적용할 수 있어요. 실제 적용 비율은 대출받을 은행에서 꼭 확인해주세요.";
 
 /**
  * 출처: 은행업감독규정 별표6 제4장 4호가목 — "은행은 총대출액이 1억원을 초과하는 차주에 대해
@@ -261,6 +285,38 @@ export function getAcquisitionTaxRate(
 ): number {
   if (housingStatus === "multiple") return regulated ? MULTI_HOUSE_REGULATED_RATE : MULTI_HOUSE_NON_REGULATED_RATE;
   return getBaseAcquisitionTaxRate(priceWon);
+}
+
+/**
+ * 출처: 지방세특례제한법 제36조의3(생애최초 주택 구입에 대한 취득세 감면) — 법제처 Open API로
+ * 2026-11-22 직접 조회한 현행 조문(법령일련번호 286607, 시행일자 2026-06-02) 원문 기준.
+ * 요건: 취득일 현재 본인+배우자 모두 주택 소유 사실 없음, 거주목적 유상거래(부담부증여 제외),
+ * 취득당시가액 12억원 이하, 취득자가 미성년자가 아닐 것. 소득 요건은 없음(제36조의2 신혼부부
+ * 감면과 달리 소득 상한 조항이 없음).
+ * 감면액(조문 제1항):
+ *  1호 — 전용 60㎡ 이하 소형 공동주택(아파트 제외)·도시형생활주택·다가구 특정호, 또는
+ *        인구감소지역 소재 주택: 산출세액 300만원 이하면 면제, 초과하면 300만원 공제
+ *  2호 — 그 외 주택(대부분의 아파트 포함): 산출세액 200만원 이하면 면제, 초과하면 200만원 공제
+ * 2인 이상 공동취득 시 총 감면액 한도는 동일(300만/200만). 3년 이내 매각·증여·임대전환 시
+ * 추징된다는 조항(제4항)이 있으나 이 계산기는 반영하지 않음(1회성 추정이라 가정).
+ *
+ * 이 앱은 전용면적·주택유형(아파트 여부)·인구감소지역 여부를 입력받지 않으므로, 가장 흔한
+ * 케이스(일반 아파트 등)에 해당하는 2호(200만원 공제)를 기본으로 적용한다. 실제로 60㎡ 이하
+ * 다가구·연립주택이거나 인구감소지역 소재라면 300만원까지 공제될 수 있다는 점을 결과 화면에
+ * 안내한다.
+ */
+export const FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON = 2_000_000; // 2호(일반 주택) 기준
+export const FIRST_TIME_BUYER_TAX_PRICE_LIMIT_WON = 1_200_000_000; // 12억원
+export const FIRST_TIME_BUYER_TAX_SOURCE =
+  "지방세특례제한법 제36조의3 (법제처 국가법령정보 Open API 확인, 시행일자 2026-06-02)";
+export const FIRST_TIME_BUYER_TAX_CAVEAT =
+  "전용 60㎡ 이하 소형 다가구·연립주택이거나 인구감소지역 소재 주택이면 최대 300만원까지 " +
+  "감면될 수 있어요(일반 아파트 등은 200만원 기준으로 계산했어요). 3년 이내 매각·증여·임대 " +
+  "전환 시 감면된 세액이 추징될 수 있어요.";
+
+export function getFirstTimeBuyerTaxReliefWon(priceWon: number, baseTaxWon: number): number {
+  if (priceWon <= 0 || priceWon > FIRST_TIME_BUYER_TAX_PRICE_LIMIT_WON) return 0;
+  return Math.min(Math.max(0, baseTaxWon), FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON);
 }
 
 /**

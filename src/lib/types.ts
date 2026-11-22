@@ -41,14 +41,18 @@ export type Answers = {
   marriage: MarriageInfo;
   children: ChildrenInfo;
   targetProperty: TargetPropertyInfo;
+  // 생애최초 주택구입자 여부(본인+배우자 모두 과거 주택 소유 사실 없음). housingStatus가
+  // "none"일 때만 의미가 있고, 그 외에는 calc.ts에서 무시함.
+  firstTimeBuyer: boolean;
 };
 
 export type LimitBreakdown = {
   ltvLimitWon: number;
   dsrLimitWon: number;
   regionCapWon: number | null;
+  firstTimeBuyerCapWon: number | null;
   finalLimitWon: number;
-  bindingFactor: "ltv" | "dsr" | "regionCap";
+  bindingFactor: "ltv" | "dsr" | "regionCap" | "firstTimeBuyerCap";
 };
 
 // 러프한 참고용 태그 — 정밀한 요건 매칭이 아니라 "이런 정책대출도 있다" 정도의 힌트입니다.
@@ -58,7 +62,8 @@ export type TargetCostBreakdown = {
   requiredEquityWon: number; // 이 매물을 사는 데 필요한 자기자본(대출/전세보증금 제외하고 직접 내야 하는 돈)
   loanWon: number; // 은행에서 빌릴 수 있는 최대 대출금 (갭투자면 0)
   jeonseDepositWon: number; // 갭투자일 때 세입자 전세보증금 (갭투자 아니면 0)
-  acquisitionTaxWon: number;
+  acquisitionTaxWon: number; // 생애최초 감면이 이미 반영된 실제 납부 예상액
+  firstTimeBuyerTaxReliefWon: number; // 생애최초 취득세 감면액(0이면 미적용)
   brokerageFeeWon: number; // 중개수수료(복비)
   movingCostWon: number; // 이사비(추정)
   miscCostWon: number; // 기타비용(법무사/국민주택채권 등, 추정)

@@ -3,6 +3,7 @@ import { Answers } from "../src/lib/types";
 
 const baseAnswers: Answers = {
   housingStatus: "none",
+  firstTimeBuyer: false,
   regionCode: "seoul-gangnam",
   assetsWon: 300_000_000,
   annualGrossIncomeWon: 70_000_000,
@@ -23,6 +24,21 @@ type Case = { name: string; answers: Answers };
 
 const cases: Case[] = [
   { name: "일반 케이스 (무주택, 서울, 기혼, 2세 이하 자녀)", answers: baseAnswers },
+  {
+    name: "생애최초 + 규제지역 (LTV 80%/6억원 캡, 취득세 감면 적용)",
+    answers: {
+      ...baseAnswers,
+      firstTimeBuyer: true,
+      regionCode: "seoul-gangnam",
+      targetProperty: {
+        hasTarget: true,
+        transactionType: "purchase",
+        priceWon: 900_000_000,
+        isGapInvestment: false,
+        expectedJeonseDepositWon: 0,
+      },
+    },
+  },
   {
     name: "다주택자 + 규제지역 (LTV 30%로 축소, 대출 자체는 가능)",
     answers: { ...baseAnswers, housingStatus: "multiple", regionCode: "seoul-gangnam" },

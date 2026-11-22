@@ -3,18 +3,26 @@
 import Link from "next/link";
 import { CalcResult } from "@/lib/types";
 import { formatEokwon } from "@/lib/money";
-import { JEONSE_GUARANTEE_SOURCE } from "@/lib/regulations";
+import {
+  FIRST_TIME_BUYER_LTV_CAVEAT,
+  FIRST_TIME_BUYER_LTV_SOURCE,
+  FIRST_TIME_BUYER_TAX_CAVEAT,
+  FIRST_TIME_BUYER_TAX_SOURCE,
+  JEONSE_GUARANTEE_SOURCE,
+} from "@/lib/regulations";
 
 const BINDING_LABEL: Record<string, string> = {
   ltv: "LTV(담보가치)",
   dsr: "DSR(소득)",
   regionCap: "지역별 절대 상한",
+  firstTimeBuyerCap: "생애최초 구입자 대출한도(6억원)",
 };
 
 const BINDING_TIP: Record<string, string> = {
   ltv: "담보가치 기준으로 한도가 묶여 있어요. 자기자본을 늘리면 매수 가능가가 올라갈 수 있어요.",
   dsr: "소득 대비 상환 부담 기준으로 한도가 묶여 있어요. 기존 대출을 줄이거나 대출 기간을 늘리면 한도가 늘어날 수 있어요.",
   regionCap: "지역별 절대 상한에 걸려 있어요. 다른 지역을 고려하거나 상한 기준을 다시 확인해보세요.",
+  firstTimeBuyerCap: "생애최초 구입자는 대출금액이 6억원을 넘을 수 없어요. 법으로 정해진 상한이라 자기자본을 늘려도 이 한도는 그대로예요.",
 };
 
 function Disclaimer() {
@@ -93,7 +101,15 @@ export default function ResultView({ result }: { result: CalcResult }) {
             ) : (
               <li>대출금(최대): {formatEokwon(targetPurchaseResult.costBreakdown.loanWon)}</li>
             )}
-            <li>취득세: {formatEokwon(targetPurchaseResult.costBreakdown.acquisitionTaxWon)}</li>
+            <li>
+              취득세: {formatEokwon(targetPurchaseResult.costBreakdown.acquisitionTaxWon)}
+              {targetPurchaseResult.costBreakdown.firstTimeBuyerTaxReliefWon > 0 && (
+                <span className="text-blue-600">
+                  {" "}
+                  (생애최초 감면 -{formatEokwon(targetPurchaseResult.costBreakdown.firstTimeBuyerTaxReliefWon)} 적용)
+                </span>
+              )}
+            </li>
             <li>중개수수료(복비): {formatEokwon(targetPurchaseResult.costBreakdown.brokerageFeeWon)}</li>
             <li>이사비(추정): {formatEokwon(targetPurchaseResult.costBreakdown.movingCostWon)}</li>
             <li>기타비용(추정): {formatEokwon(targetPurchaseResult.costBreakdown.miscCostWon)}</li>
@@ -170,12 +186,22 @@ export default function ResultView({ result }: { result: CalcResult }) {
           {breakdown.regionCapWon !== null && (
             <li>지역별 절대 상한: {formatEokwon(breakdown.regionCapWon)}</li>
           )}
+          {breakdown.firstTimeBuyerCapWon !== null && (
+            <li>생애최초 구입자 대출한도: {formatEokwon(breakdown.firstTimeBuyerCapWon)}</li>
+          )}
           <li className="font-bold text-blue-700">최종 대출 한도: {formatEokwon(breakdown.finalLimitWon)}</li>
         </ul>
         <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           <strong>{BINDING_LABEL[breakdown.bindingFactor]}</strong>이(가) 한도를 묶고 있어요.{" "}
           {BINDING_TIP[breakdown.bindingFactor]}
         </p>
+        {breakdown.firstTimeBuyerCapWon !== null && (
+          <p className="mt-3 text-xs text-slate-500">
+            생애최초 LTV·한도 출처: {FIRST_TIME_BUYER_LTV_SOURCE}. {FIRST_TIME_BUYER_LTV_CAVEAT}
+            <br />
+            생애최초 취득세 감면 출처: {FIRST_TIME_BUYER_TAX_SOURCE}. {FIRST_TIME_BUYER_TAX_CAVEAT}
+          </p>
+        )}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

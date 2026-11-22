@@ -100,10 +100,12 @@ function buildCombinations(): Answers[] {
           const targetProperty = TARGET_SAMPLE[i % TARGET_SAMPLE.length];
           const marriage = MARRIAGE_SAMPLE[i % MARRIAGE_SAMPLE.length];
           const children = CHILDREN_SAMPLE[i % CHILDREN_SAMPLE.length];
+          const firstTimeBuyer = housingStatus === "none" && i % 2 === 0;
           i++;
 
           combos.push({
             housingStatus,
+            firstTimeBuyer,
             regionCode,
             assetsWon,
             annualGrossIncomeWon,
@@ -149,16 +151,19 @@ function checkResult(a: Answers, result: ReturnType<typeof calculate>): string[]
   if (!isFiniteNonNegative(breakdown.dsrLimitWon)) errors.push(`dsrLimitWon 이상값: ${breakdown.dsrLimitWon}`);
   if (breakdown.regionCapWon !== null && !isFiniteNonNegative(breakdown.regionCapWon))
     errors.push(`regionCapWon 이상값: ${breakdown.regionCapWon}`);
+  if (breakdown.firstTimeBuyerCapWon !== null && !isFiniteNonNegative(breakdown.firstTimeBuyerCapWon))
+    errors.push(`firstTimeBuyerCapWon 이상값: ${breakdown.firstTimeBuyerCapWon}`);
   if (!isFiniteNonNegative(breakdown.finalLimitWon)) errors.push(`finalLimitWon 이상값: ${breakdown.finalLimitWon}`);
 
   const expectedMin = Math.min(
     breakdown.ltvLimitWon,
     breakdown.dsrLimitWon,
-    breakdown.regionCapWon ?? Infinity
+    breakdown.regionCapWon ?? Infinity,
+    breakdown.firstTimeBuyerCapWon ?? Infinity
   );
   if (Math.abs(breakdown.finalLimitWon - Math.max(0, expectedMin)) > 1) {
     errors.push(
-      `finalLimitWon(${breakdown.finalLimitWon})이 min(ltv,dsr,regionCap)(${expectedMin})과 안 맞음`
+      `finalLimitWon(${breakdown.finalLimitWon})이 min(ltv,dsr,regionCap,firstTimeBuyerCap)(${expectedMin})과 안 맞음`
     );
   }
 

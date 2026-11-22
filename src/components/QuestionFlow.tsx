@@ -18,6 +18,7 @@ const TOTAL_STEPS = 9;
 
 const DEFAULT_ANSWERS: Answers = {
   housingStatus: "none",
+  firstTimeBuyer: false,
   regionCode: REGIONS[0].code,
   assetsWon: 0,
   annualGrossIncomeWon: 0,
@@ -208,12 +209,44 @@ export default function QuestionFlow() {
               <OptionButton
                 key={value}
                 selected={answers.housingStatus === value}
-                onClick={() => setAnswers({ ...answers, housingStatus: value })}
+                onClick={() =>
+                  setAnswers({
+                    ...answers,
+                    housingStatus: value,
+                    firstTimeBuyer: value === "none" ? answers.firstTimeBuyer : false,
+                  })
+                }
               >
                 {label}
               </OptionButton>
             ))}
           </div>
+
+          {answers.housingStatus === "none" && (
+            <div className="space-y-2 border-t border-slate-200 pt-3">
+              <p className="text-sm text-slate-600">
+                본인과 배우자 모두 과거에 주택을 소유한 적이 없는 생애최초 구입이신가요?
+              </p>
+              <div className="flex gap-2">
+                <OptionButton
+                  selected={!answers.firstTimeBuyer}
+                  onClick={() => setAnswers({ ...answers, firstTimeBuyer: false })}
+                >
+                  아니요
+                </OptionButton>
+                <OptionButton
+                  selected={answers.firstTimeBuyer}
+                  onClick={() => setAnswers({ ...answers, firstTimeBuyer: true })}
+                >
+                  네, 생애최초예요
+                </OptionButton>
+              </div>
+              <p className="text-xs text-slate-400">
+                생애최초면 LTV를 80%까지(최대 6억원), 취득세도 최대 200만원(60㎡ 이하
+                소형주택·인구감소지역은 300만원)까지 감면받을 수 있어요.
+              </p>
+            </div>
+          )}
         </StepShell>
       );
 
