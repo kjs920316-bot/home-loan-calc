@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Link from "next/link";
+import html2canvas from "html2canvas";
 import { CalcResult } from "@/lib/types";
 import { formatEokwon, formatKoreanWon } from "@/lib/money";
 import {
@@ -41,15 +43,112 @@ function Disclaimer() {
   );
 }
 
-export default function ResultView({ result }: { result: CalcResult }) {
+function SaveImageButton({ targetRef }: { targetRef: React.RefObject<HTMLDivElement | null> }) {
+  const [isSaving, setIsSaving] = useState(false);
+
+  async function handleSaveImage() {
+    if (!targetRef.current || isSaving) return;
+    setIsSaving(true);
+    try {
+      const canvas = await html2canvas(targetRef.current, {
+        backgroundColor: "#f5f8fc",
+        scale: 2,
+        useCORS: true,
+      });
+      const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) return;
+
+      const file = new File([blob], "부동산매매진단_결과.png", { type: "image/png" });
+      const nav = navigator as Navigator & { canShare?: (data?: ShareData) => boolean };
+      if (nav.canShare && nav.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "부동산 매매진단 결과" });
+        return;
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "부동산매매진단_결과.png";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      // 사용자가 공유 시트를 취소한 경우 등 — 조용히 무시
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex justify-end">
+      <button
+        type="button"
+        onClick={handleSaveImage}
+        disabled={isSaving}
+        aria-label="결과 이미지로 저장"
+        title="결과 이미지로 저장"
+        className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-blue-200 hover:text-blue-600 disabled:opacity-50"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-5 w-5"
+        >
+          <path d="M12 3v12m0 0l-4-4m4 4l4-4" />
+          <path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+function ResultNav({ onBack, onRestart }: { onBack?: () => void; onRestart?: () => void }) {
+  if (!onBack && !onRestart) return null;
+  return (
+    <div className="flex gap-4">
+      {onBack && (
+        <button type="button" onClick={onBack} className="text-sm text-slate-500 underline">
+          이전 단계로 돌아가기
+        </button>
+      )}
+      {onRestart && (
+        <button type="button" onClick={onRestart} className="text-sm text-slate-500 underline">
+          처음부터 다시 하기
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function ResultView({
+  result,
+  onBack,
+  onRestart,
+}: {
+  result: CalcResult;
+  onBack?: () => void;
+  onRestart?: () => void;
+}) {
+  const captureRef = useRef<HTMLDivElement>(null);
+
   if (result.blocked) {
     return (
       <div className="space-y-6">
-        <section className="rounded-2xl border border-red-200 bg-red-50 p-5">
-          <h2 className="text-sm font-medium text-red-600">대출 불가</h2>
-          <p className="mt-2 text-sm text-red-900">{result.reason}</p>
-        </section>
-        <p className="text-xs text-slate-400">기준일: {result.dataAsOf}</p>
+        <SaveImageButton targetRef={captureRef} />
+        <div ref={captureRef} className="space-y-6 bg-[#f5f8fc]">
+          <section className="rounded-2xl border border-red-200 bg-red-50 p-5">
+            <h2 className="text-sm font-medium text-red-600">대출 불가</h2>
+            <p className="mt-2 text-sm text-red-900">{result.reason}</p>
+          </section>
+          <p className="text-xs text-slate-400">기준일: {result.dataAsOf}</p>
+        </div>
+        <ResultNav onBack={onBack} onRestart={onRestart} />
         <Disclaimer />
       </div>
     );
@@ -67,171 +166,177 @@ export default function ResultView({ result }: { result: CalcResult }) {
 
   return (
     <div className="space-y-6">
-      {targetPurchaseResult && (
-        <section
-          className={`rounded-2xl border p-5 ${
-            targetPurchaseResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
-          }`}
-        >
-          <h2
-            className={`text-sm font-medium ${
-              targetPurchaseResult.feasible ? "text-emerald-700" : "text-red-600"
+      <SaveImageButton targetRef={captureRef} />
+
+      <div ref={captureRef} className="space-y-6 bg-[#f5f8fc]">
+        {targetPurchaseResult && (
+          <section
+            className={`rounded-2xl border p-5 ${
+              targetPurchaseResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
             }`}
           >
-            목표 매물({formatEokwon(targetPurchaseResult.priceWon)}) 매수 {targetPurchaseResult.feasible ? "가능" : "불가"}
-          </h2>
+            <h2
+              className={`text-sm font-medium ${
+                targetPurchaseResult.feasible ? "text-emerald-700" : "text-red-600"
+              }`}
+            >
+              목표 매물({formatEokwon(targetPurchaseResult.priceWon)}) 매수 {targetPurchaseResult.feasible ? "가능" : "불가"}
+            </h2>
 
-          {!targetPurchaseResult.feasible && (
-            <p className="mt-1 text-sm text-red-900">
-              {targetPurchaseResult.isGapInvestment ? "전세보증금을 제외하고도" : "대출을 최대로 받아도"}{" "}
-              자기자본이 <strong>{formatEokwon(targetPurchaseResult.shortfallWon)}</strong> 부족해요.
-            </p>
-          )}
-
-          <ul className="mt-3 space-y-1 text-sm">
-            <li>
-              필요 자기자본
-              <span className="text-slate-400">
-                {targetPurchaseResult.isGapInvestment ? "(전세보증금 제외)" : "(대출 최대로 받았을 때 기준)"}
-              </span>
-              : {formatEokwon(targetPurchaseResult.costBreakdown.requiredEquityWon)}
-            </li>
-            {targetPurchaseResult.isGapInvestment ? (
-              <li>전세보증금: {formatEokwon(targetPurchaseResult.costBreakdown.jeonseDepositWon)}</li>
-            ) : (
-              <li>
-                이 매물 가격 기준 대출금(최대): {formatEokwon(targetPurchaseResult.costBreakdown.loanWon)}
-              </li>
+            {!targetPurchaseResult.feasible && (
+              <p className="mt-1 text-sm text-red-900">
+                {targetPurchaseResult.isGapInvestment ? "전세보증금을 제외하고도" : "대출을 최대로 받아도"}{" "}
+                자기자본이 <strong>{formatEokwon(targetPurchaseResult.shortfallWon)}</strong> 부족해요.
+              </p>
             )}
-            <li>
-              취득세: {formatEokwon(targetPurchaseResult.costBreakdown.acquisitionTaxWon)}
-              {targetPurchaseResult.costBreakdown.firstTimeBuyerTaxReliefWon > 0 && (
-                <span className="text-blue-600">
-                  {" "}
-                  (생애최초 감면 -{formatKoreanWon(targetPurchaseResult.costBreakdown.firstTimeBuyerTaxReliefWon)} 적용)
+
+            <ul className="mt-3 space-y-1 text-sm">
+              <li>
+                필요 자기자본
+                <span className="text-slate-400">
+                  {targetPurchaseResult.isGapInvestment ? "(전세보증금 제외)" : "(대출 최대로 받았을 때 기준)"}
                 </span>
+                : {formatEokwon(targetPurchaseResult.costBreakdown.requiredEquityWon)}
+              </li>
+              {targetPurchaseResult.isGapInvestment ? (
+                <li>전세보증금: {formatEokwon(targetPurchaseResult.costBreakdown.jeonseDepositWon)}</li>
+              ) : (
+                <li>
+                  이 매물 가격 기준 대출금(최대): {formatEokwon(targetPurchaseResult.costBreakdown.loanWon)}
+                </li>
               )}
-            </li>
-            <li>중개수수료(복비): {formatEokwon(targetPurchaseResult.costBreakdown.brokerageFeeWon)}</li>
-            <li>이사비(추정): {formatEokwon(targetPurchaseResult.costBreakdown.movingCostWon)}</li>
-            <li>기타비용(추정): {formatEokwon(targetPurchaseResult.costBreakdown.miscCostWon)}</li>
-            <li className="font-semibold">
-              총 필요자금: {formatEokwon(targetPurchaseResult.costBreakdown.totalCashNeededWon)}
-            </li>
-          </ul>
-          <p className="mt-3 text-xs text-slate-500">
-            이사비·기타비용(법무사/국민주택채권 등)은 공식 수치가 아닌 보수적 추정값이라 실제
-            견적과 차이가 날 수 있어요.
-            {!targetPurchaseResult.isGapInvestment && (
+              <li>
+                취득세: {formatEokwon(targetPurchaseResult.costBreakdown.acquisitionTaxWon)}
+                {targetPurchaseResult.costBreakdown.firstTimeBuyerTaxReliefWon > 0 && (
+                  <span className="text-blue-600">
+                    {" "}
+                    (생애최초 감면 -{formatKoreanWon(targetPurchaseResult.costBreakdown.firstTimeBuyerTaxReliefWon)} 적용)
+                  </span>
+                )}
+              </li>
+              <li>중개수수료(복비): {formatEokwon(targetPurchaseResult.costBreakdown.brokerageFeeWon)}</li>
+              <li>이사비(추정): {formatEokwon(targetPurchaseResult.costBreakdown.movingCostWon)}</li>
+              <li>기타비용(추정): {formatEokwon(targetPurchaseResult.costBreakdown.miscCostWon)}</li>
+              <li className="font-semibold">
+                총 필요자금: {formatEokwon(targetPurchaseResult.costBreakdown.totalCashNeededWon)}
+              </li>
+            </ul>
+            <p className="mt-3 text-xs text-slate-500">
+              이사비·기타비용(법무사/국민주택채권 등)은 공식 수치가 아닌 보수적 추정값이라 실제
+              견적과 차이가 날 수 있어요.
+              {!targetPurchaseResult.isGapInvestment && (
+                <>
+                  {" "}
+                  참고로 부족한 자본을 목표가에서 그대로 뺀 값은 아래 &quot;예상 매수 가능
+                  가격대&quot;와 정확히 일치하지 않을 수 있어요 — 가격이 높을수록 받을 수 있는
+                  대출(LTV)도 같이 커지기 때문에, 두 수치는 1:1로 비례하지 않아요. 같은 이유로
+                  위 대출금과 아래 &quot;대출 한도 분해&quot;의 최종 대출 한도도 서로 다른
+                  가격(이 매물 가격 vs. 매수 가능 가격대)을 기준으로 각각 계산된 거라 값이 다를
+                  수 있어요 — 둘 중 어느 쪽이 더 크거나 작다고 이상한 게 아니에요.
+                </>
+              )}
+            </p>
+          </section>
+        )}
+
+        {targetJeonseResult && (
+          <section
+            className={`rounded-2xl border p-5 ${
+              targetJeonseResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
+            }`}
+          >
+            <h2
+              className={`text-sm font-medium ${targetJeonseResult.feasible ? "text-emerald-700" : "text-red-600"}`}
+            >
+              희망 전세({formatEokwon(targetJeonseResult.depositWon)}) {targetJeonseResult.feasible ? "가능" : "불가"}
+            </h2>
+
+            {!targetJeonseResult.eligible ? (
+              <p className="mt-1 text-sm text-red-900">{targetJeonseResult.ineligibleReason}</p>
+            ) : (
               <>
-                {" "}
-                참고로 부족한 자본을 목표가에서 그대로 뺀 값은 아래 &quot;예상 매수 가능
-                가격대&quot;와 정확히 일치하지 않을 수 있어요 — 가격이 높을수록 받을 수 있는
-                대출(LTV)도 같이 커지기 때문에, 두 수치는 1:1로 비례하지 않아요. 같은 이유로
-                위 대출금과 아래 &quot;대출 한도 분해&quot;의 최종 대출 한도도 서로 다른
-                가격(이 매물 가격 vs. 매수 가능 가격대)을 기준으로 각각 계산된 거라 값이 다를
-                수 있어요 — 둘 중 어느 쪽이 더 크거나 작다고 이상한 게 아니에요.
+                {!targetJeonseResult.feasible && (
+                  <p className="mt-1 text-sm text-red-900">
+                    전세자금대출을 최대로 받아도 자기자본이{" "}
+                    <strong>{formatEokwon(targetJeonseResult.shortfallWon)}</strong> 부족해요.
+                  </p>
+                )}
+                <ul className="mt-3 space-y-1 text-sm">
+                  <li>전세자금대출 한도(최대): {formatEokwon(targetJeonseResult.costBreakdown.guaranteeLoanWon)}</li>
+                  <li className="font-semibold">
+                    필요 자기자본: {formatEokwon(targetJeonseResult.costBreakdown.requiredEquityWon)}
+                  </li>
+                </ul>
+                <p className="mt-3 text-xs text-slate-500">
+                  {JEONSE_GUARANTEE_SOURCE} 기준이에요. 소득 수준에 따른 한도(상환능력별 한도)는
+                  반영하지 않았고, 기존에 받은 전세자금보증이 없다고 가정했어요 — 실제 한도는 이보다
+                  낮을 수 있어요. HUG·SGI 등 다른 보증기관은 조건이 다를 수 있으니 은행에서 비교해
+                  보세요.
+                </p>
               </>
             )}
-          </p>
-        </section>
-      )}
-
-      {targetJeonseResult && (
-        <section
-          className={`rounded-2xl border p-5 ${
-            targetJeonseResult.feasible ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
-          }`}
-        >
-          <h2
-            className={`text-sm font-medium ${targetJeonseResult.feasible ? "text-emerald-700" : "text-red-600"}`}
-          >
-            희망 전세({formatEokwon(targetJeonseResult.depositWon)}) {targetJeonseResult.feasible ? "가능" : "불가"}
-          </h2>
-
-          {!targetJeonseResult.eligible ? (
-            <p className="mt-1 text-sm text-red-900">{targetJeonseResult.ineligibleReason}</p>
-          ) : (
-            <>
-              {!targetJeonseResult.feasible && (
-                <p className="mt-1 text-sm text-red-900">
-                  전세자금대출을 최대로 받아도 자기자본이{" "}
-                  <strong>{formatEokwon(targetJeonseResult.shortfallWon)}</strong> 부족해요.
-                </p>
-              )}
-              <ul className="mt-3 space-y-1 text-sm">
-                <li>전세자금대출 한도(최대): {formatEokwon(targetJeonseResult.costBreakdown.guaranteeLoanWon)}</li>
-                <li className="font-semibold">
-                  필요 자기자본: {formatEokwon(targetJeonseResult.costBreakdown.requiredEquityWon)}
-                </li>
-              </ul>
-              <p className="mt-3 text-xs text-slate-500">
-                {JEONSE_GUARANTEE_SOURCE} 기준이에요. 소득 수준에 따른 한도(상환능력별 한도)는
-                반영하지 않았고, 기존에 받은 전세자금보증이 없다고 가정했어요 — 실제 한도는 이보다
-                낮을 수 있어요. HUG·SGI 등 다른 보증기관은 조건이 다를 수 있으니 은행에서 비교해
-                보세요.
-              </p>
-            </>
-          )}
-        </section>
-      )}
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-medium text-slate-500">예상 매수 가능 가격대</h2>
-        <p className="mt-1 text-2xl font-bold text-blue-600">
-          {formatEokwon(estimatedAffordableRangeWon[0])} ~ {formatEokwon(estimatedAffordableRangeWon[1])}
-        </p>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-medium text-slate-500">
-          대출 한도 분해 <span className="font-normal text-slate-400">(매수 가능 가격대 기준)</span>
-        </h2>
-        <ul className="mt-2 space-y-1 text-sm text-slate-700">
-          <li>LTV 기준 한도: {formatEokwon(breakdown.ltvLimitWon)}</li>
-          <li>DSR 기준 한도 (스트레스 금리 적용): {formatEokwon(breakdown.dsrLimitWon)}</li>
-          {breakdown.regionCapWon !== null && (
-            <li>지역별 절대 상한: {formatEokwon(breakdown.regionCapWon)}</li>
-          )}
-          {breakdown.firstTimeBuyerCapWon !== null && (
-            <li>생애최초 구입자 대출한도: {formatEokwon(breakdown.firstTimeBuyerCapWon)}</li>
-          )}
-          <li className="font-bold text-blue-700">최종 대출 한도: {formatEokwon(breakdown.finalLimitWon)}</li>
-        </ul>
-        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          <strong>{BINDING_LABEL[breakdown.bindingFactor]}</strong>이(가) 한도를 묶고 있어요.{" "}
-          {BINDING_TIP[breakdown.bindingFactor]}
-        </p>
-        {breakdown.firstTimeBuyerCapWon !== null && (
-          <p className="mt-3 text-xs text-slate-500">
-            생애최초 LTV·한도 출처: {FIRST_TIME_BUYER_LTV_SOURCE}. {FIRST_TIME_BUYER_LTV_CAVEAT}
-            <br />
-            생애최초 취득세 감면 출처: {FIRST_TIME_BUYER_TAX_SOURCE}. {FIRST_TIME_BUYER_TAX_CAVEAT}
-          </p>
+          </section>
         )}
-      </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-medium text-slate-500">참고할 만한 정책대출</h2>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {recommendations.map((rec) => (
-            <span key={rec} className="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
-              {rec}
-            </span>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-slate-400">
-          정확한 소득·자산 요건까지 따진 건 아니라 이런 상품도 있다는 정도로만 참고해주세요. 이
-          계산기의 핵심은 특정 대출상품 매칭이 아니라 전체 자금흐름으로 거래(매매·전세) 가능
-          여부를 보는 거예요.
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-sm font-medium text-slate-500">예상 매수 가능 가격대</h2>
+          <p className="mt-1 text-2xl font-bold text-blue-600">
+            {formatEokwon(estimatedAffordableRangeWon[0])} ~ {formatEokwon(estimatedAffordableRangeWon[1])}
+          </p>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-sm font-medium text-slate-500">
+            대출 한도 분해 <span className="font-normal text-slate-400">(매수 가능 가격대 기준)</span>
+          </h2>
+          <ul className="mt-2 space-y-1 text-sm text-slate-700">
+            <li>LTV 기준 한도: {formatEokwon(breakdown.ltvLimitWon)}</li>
+            <li>DSR 기준 한도 (스트레스 금리 적용): {formatEokwon(breakdown.dsrLimitWon)}</li>
+            {breakdown.regionCapWon !== null && (
+              <li>지역별 절대 상한: {formatEokwon(breakdown.regionCapWon)}</li>
+            )}
+            {breakdown.firstTimeBuyerCapWon !== null && (
+              <li>생애최초 구입자 대출한도: {formatEokwon(breakdown.firstTimeBuyerCapWon)}</li>
+            )}
+            <li className="font-bold text-blue-700">최종 대출 한도: {formatEokwon(breakdown.finalLimitWon)}</li>
+          </ul>
+          <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            <strong>{BINDING_LABEL[breakdown.bindingFactor]}</strong>이(가) 한도를 묶고 있어요.{" "}
+            {BINDING_TIP[breakdown.bindingFactor]}
+          </p>
+          {breakdown.firstTimeBuyerCapWon !== null && (
+            <p className="mt-3 text-xs text-slate-500">
+              생애최초 LTV·한도 출처: {FIRST_TIME_BUYER_LTV_SOURCE}. {FIRST_TIME_BUYER_LTV_CAVEAT}
+              <br />
+              생애최초 취득세 감면 출처: {FIRST_TIME_BUYER_TAX_SOURCE}. {FIRST_TIME_BUYER_TAX_CAVEAT}
+            </p>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-sm font-medium text-slate-500">참고할 만한 정책대출</h2>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {recommendations.map((rec) => (
+              <span key={rec} className="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+                {rec}
+              </span>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-slate-400">
+            정확한 소득·자산 요건까지 따진 건 아니라 이런 상품도 있다는 정도로만 참고해주세요. 이
+            계산기의 핵심은 특정 대출상품 매칭이 아니라 전체 자금흐름으로 거래(매매·전세) 가능
+            여부를 보는 거예요.
+          </p>
+        </section>
+
+        <p className="text-xs text-slate-400">
+          취득세 산정 출처: {taxRateSource}
+          <br />
+          그 외 LTV/DSR 기준: {dataAsOf}
         </p>
-      </section>
+      </div>
 
-      <p className="text-xs text-slate-400">
-        취득세 산정 출처: {taxRateSource}
-        <br />
-        그 외 LTV/DSR 기준: {dataAsOf}
-      </p>
+      <ResultNav onBack={onBack} onRestart={onRestart} />
       <Disclaimer />
     </div>
   );

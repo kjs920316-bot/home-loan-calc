@@ -185,18 +185,14 @@ export default function QuestionFlow() {
   if (step === TOTAL_STEPS) {
     const result = calculate(answers);
     return (
-      <div className="space-y-6">
-        <ResultView result={result} />
-        <button
-          onClick={() => {
-            setAnswers(DEFAULT_ANSWERS);
-            setStep(0);
-          }}
-          className="text-sm text-slate-500 underline"
-        >
-          처음부터 다시 하기
-        </button>
-      </div>
+      <ResultView
+        result={result}
+        onBack={back}
+        onRestart={() => {
+          setAnswers(DEFAULT_ANSWERS);
+          setStep(0);
+        }}
+      />
     );
   }
 

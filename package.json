@@ -12,6 +12,7 @@
     "@capacitor/android": "^8.6.2",
     "@capacitor/cli": "^8.6.2",
     "@capacitor/core": "^8.6.2",
+    "html2canvas": "^1.4.1",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"
