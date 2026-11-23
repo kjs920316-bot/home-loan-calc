@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.jakehomeloan.naechimban',
-  appName: '내한도확인 - 부동산 매수 계산기',
+  appName: '부동산 매매진단',
   webDir: 'out'
 };
 

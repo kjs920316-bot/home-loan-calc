@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">내한도확인</string>
-    <string name="title_activity_main">내한도확인</string>
+    <string name="app_name">부동산 매매진단</string>
+    <string name="title_activity_main">부동산 매매진단</string>
     <string name="package_name">com.jakehomeloan.naechimban</string>
     <string name="custom_url_scheme">com.jakehomeloan.naechimban</string>
 </resources>

@@ -5,7 +5,7 @@ export default function Home() {
   return (
     <div className="flex flex-1 justify-center bg-[#f5f8fc] px-4 py-10">
       <main className="w-full max-w-md">
-        <h1 className="mb-1 text-xl font-bold text-[#10182c]">내한도확인 - 부동산 매수 계산기</h1>
+        <h1 className="mb-1 text-xl font-bold text-[#10182c]">부동산 매매진단</h1>
         <p className="mb-6 text-sm text-slate-500">몇 가지 질문으로 내 대출 한도와 매매·전세 거래 가능 여부를 확인해보세요</p>
         <QuestionFlow />
         <footer className="mt-10 text-center text-xs text-slate-400">

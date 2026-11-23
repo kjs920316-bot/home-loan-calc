@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 export const metadata = {
-  title: "이용약관 및 면책고지 — 내한도확인",
+  title: "이용약관 및 면책고지 — 부동산 매매진단",
 };
 
 export default function TermsPage() {
@@ -18,7 +18,7 @@ export default function TermsPage() {
         <section className="space-y-2">
           <h2 className="font-semibold text-[#10182c]">1. 서비스 성격</h2>
           <p>
-            내한도확인은 사용자가 입력한 정보를 바탕으로 예상 주택 매매·전세 거래 가능 범위와
+            부동산 매매진단은 사용자가 입력한 정보를 바탕으로 예상 주택 매매·전세 거래 가능 범위와
             대출 한도를 계산해 보여주는 <strong>단순 참고용 계산기</strong>입니다. 대출 상품을
             판매·중개·알선하거나 금융·세무 자문을 제공하지 않으며, 계산 결과는 공개된 규정을
             적용한 추정치일 뿐 특정 금융상품이나 거래를 권유하는 것이 아닙니다.
@@ -84,7 +84,7 @@ export default function TermsPage() {
         <section className="space-y-2">
           <h2 className="font-semibold text-[#10182c]">5. 책임의 한계</h2>
           <p>
-            내한도확인은 계산 결과의 정확성·완전성·최신성을 보장하지 않으며, 이 서비스의
+            부동산 매매진단은 계산 결과의 정확성·완전성·최신성을 보장하지 않으며, 이 서비스의
             계산 결과를 근거로 한 어떠한 결정이나 그로 인해 발생한 손해에 대해서도 책임을
             지지 않습니다. 본 서비스를 이용함으로써 위 내용에 동의하는 것으로 간주합니다.
           </p>
