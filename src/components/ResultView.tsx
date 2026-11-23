@@ -99,7 +99,9 @@ export default function ResultView({ result }: { result: CalcResult }) {
             {targetPurchaseResult.isGapInvestment ? (
               <li>전세보증금: {formatEokwon(targetPurchaseResult.costBreakdown.jeonseDepositWon)}</li>
             ) : (
-              <li>대출금(최대): {formatEokwon(targetPurchaseResult.costBreakdown.loanWon)}</li>
+              <li>
+                이 매물 가격 기준 대출금(최대): {formatEokwon(targetPurchaseResult.costBreakdown.loanWon)}
+              </li>
             )}
             <li>
               취득세: {formatEokwon(targetPurchaseResult.costBreakdown.acquisitionTaxWon)}
@@ -125,7 +127,10 @@ export default function ResultView({ result }: { result: CalcResult }) {
                 {" "}
                 참고로 부족한 자본을 목표가에서 그대로 뺀 값은 아래 &quot;예상 매수 가능
                 가격대&quot;와 정확히 일치하지 않을 수 있어요 — 가격이 높을수록 받을 수 있는
-                대출(LTV)도 같이 커지기 때문에, 두 수치는 1:1로 비례하지 않아요.
+                대출(LTV)도 같이 커지기 때문에, 두 수치는 1:1로 비례하지 않아요. 같은 이유로
+                위 대출금과 아래 &quot;대출 한도 분해&quot;의 최종 대출 한도도 서로 다른
+                가격(이 매물 가격 vs. 매수 가능 가격대)을 기준으로 각각 계산된 거라 값이 다를
+                수 있어요 — 둘 중 어느 쪽이 더 크거나 작다고 이상한 게 아니에요.
               </>
             )}
           </p>
@@ -179,7 +184,9 @@ export default function ResultView({ result }: { result: CalcResult }) {
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-medium text-slate-500">대출 한도 분해</h2>
+        <h2 className="text-sm font-medium text-slate-500">
+          대출 한도 분해 <span className="font-normal text-slate-400">(매수 가능 가격대 기준)</span>
+        </h2>
         <ul className="mt-2 space-y-1 text-sm text-slate-700">
           <li>LTV 기준 한도: {formatEokwon(breakdown.ltvLimitWon)}</li>
           <li>DSR 기준 한도 (스트레스 금리 적용): {formatEokwon(breakdown.dsrLimitWon)}</li>

@@ -13,6 +13,7 @@ import {
   REGULATED_AREA_EXPLANATION,
   getRegion,
   getRegionsByProvince,
+  getStressDsrAddonPercent,
 } from "@/lib/regulations";
 import { calculate } from "@/lib/calc";
 import { formatKoreanWon } from "@/lib/money";
@@ -97,7 +98,7 @@ function OptionButton({
   return (
     <button
       onClick={onClick}
-      className={`w-full rounded-lg border px-4 py-3 text-left text-sm transition ${
+      className={`w-full min-w-0 rounded-lg border px-4 py-3 text-left text-sm transition ${
         selected
           ? "border-blue-500 bg-blue-50 font-medium text-blue-700 ring-1 ring-blue-500"
           : "border-slate-200 text-slate-700 hover:border-blue-300 hover:bg-blue-50/40"
@@ -413,7 +414,9 @@ export default function QuestionFlow() {
           />
           <p className="text-xs text-slate-400">
             기본값 {DEFAULT_INTEREST_RATE_PERCENT}%가 적용돼요. DSR 계산 시에는 여기에 스트레스
-            가산금리가 자동으로 더해집니다(TODO: 공식 수치 확인 전 임시값).
+            가산금리(규제지역 {getStressDsrAddonPercent(true)}%p, 비규제지역{" "}
+            {getStressDsrAddonPercent(false)}%p — 금융위원회 행정지도 공고 제2026-362호 기준)가
+            자동으로 더해집니다.
           </p>
         </StepShell>
       );
