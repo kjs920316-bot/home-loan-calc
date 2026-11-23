@@ -4,6 +4,10 @@ import { useState } from "react";
 import { Answers, HousingStatus } from "@/lib/types";
 import {
   DEFAULT_INTEREST_RATE_PERCENT,
+  FIRST_TIME_BUYER_HINT_CAVEAT,
+  FIRST_TIME_BUYER_LOAN_CAP_WON,
+  FIRST_TIME_BUYER_LTV_PERCENT,
+  FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON,
   PROVINCES,
   REGIONS,
   REGULATED_AREA_EXPLANATION,
@@ -11,6 +15,7 @@ import {
   getRegionsByProvince,
 } from "@/lib/regulations";
 import { calculate } from "@/lib/calc";
+import { formatKoreanWon } from "@/lib/money";
 import ResultView from "./ResultView";
 import MoneyInput from "./MoneyInput";
 
@@ -242,8 +247,10 @@ export default function QuestionFlow() {
                 </OptionButton>
               </div>
               <p className="text-xs text-slate-400">
-                생애최초면 LTV를 80%까지(최대 6억원), 취득세도 최대 200만원(60㎡ 이하
-                소형주택·인구감소지역은 300만원)까지 감면받을 수 있어요.
+                생애최초면 LTV {Math.round(FIRST_TIME_BUYER_LTV_PERCENT * 100)}%(대출 최대{" "}
+                {formatKoreanWon(FIRST_TIME_BUYER_LOAN_CAP_WON)}), 취득세 최대{" "}
+                {formatKoreanWon(FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON)}까지 감면받을 수 있어요.{" "}
+                {FIRST_TIME_BUYER_HINT_CAVEAT}
               </p>
             </div>
           )}

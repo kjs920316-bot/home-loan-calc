@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { CalcResult } from "@/lib/types";
-import { formatEokwon } from "@/lib/money";
+import { formatEokwon, formatKoreanWon } from "@/lib/money";
 import {
   FIRST_TIME_BUYER_LTV_CAVEAT,
   FIRST_TIME_BUYER_LTV_SOURCE,
@@ -106,7 +106,7 @@ export default function ResultView({ result }: { result: CalcResult }) {
               {targetPurchaseResult.costBreakdown.firstTimeBuyerTaxReliefWon > 0 && (
                 <span className="text-blue-600">
                   {" "}
-                  (생애최초 감면 -{formatEokwon(targetPurchaseResult.costBreakdown.firstTimeBuyerTaxReliefWon)} 적용)
+                  (생애최초 감면 -{formatKoreanWon(targetPurchaseResult.costBreakdown.firstTimeBuyerTaxReliefWon)} 적용)
                 </span>
               )}
             </li>

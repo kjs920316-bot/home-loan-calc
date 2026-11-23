@@ -183,10 +183,18 @@ export function getLtvPercent(housingStatus: HousingStatusLike, regulated: boole
  * 사례 참고) 동일하게 조문 원문(80%/6억)을 기본값으로 쓰고, 실제로는 은행이 내부 가이드라인상
  * 더 낮게(예: 70%) 적용할 수 있다는 점을 결과 화면에 안내 문구로 명시함.
  */
+/**
+ * 생애최초 특례(LTV+취득세) 조문을 법제처 Open API로 직접 조회해 확인한 날짜. 조문 자체는
+ * 수시로 개정될 수 있으므로, 이 날짜 이후 법령이 바뀌었다면 아래 수치들도 다시 확인해야 함.
+ * QuestionFlow의 안내 문구와 ResultView의 출처 표기가 모두 이 상수를 같이 참조하도록 해서,
+ * 날짜를 한 곳만 고치면 전체 화면에 일관되게 반영되게 함.
+ */
+export const FIRST_TIME_BUYER_RULES_CONFIRMED_DATE = "2026-11-22";
+
 export const FIRST_TIME_BUYER_LTV_PERCENT = 0.8;
 export const FIRST_TIME_BUYER_LOAN_CAP_WON = 600_000_000; // 6억원
 export const FIRST_TIME_BUYER_LTV_SOURCE =
-  "은행업감독규정 별표6 제2장 2호바목(2) (법제처 Open API 확인, 2026-09-29 개정본)";
+  `은행업감독규정 별표6 제2장 2호바목(2) (법제처 Open API ${FIRST_TIME_BUYER_RULES_CONFIRMED_DATE} 조회, 2026-09-29 개정본)`;
 export const FIRST_TIME_BUYER_LTV_CAVEAT =
   "일부 은행은 수도권·규제지역에서 2025-06-27 금융위 가계부채 관리방안 등을 근거로 이보다 낮은 " +
   "비율(예: 70%)을 적용할 수 있어요. 실제 적용 비율은 대출받을 은행에서 꼭 확인해주세요.";
@@ -308,11 +316,21 @@ export function getAcquisitionTaxRate(
 export const FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON = 2_000_000; // 2호(일반 주택) 기준
 export const FIRST_TIME_BUYER_TAX_PRICE_LIMIT_WON = 1_200_000_000; // 12억원
 export const FIRST_TIME_BUYER_TAX_SOURCE =
-  "지방세특례제한법 제36조의3 (법제처 국가법령정보 Open API 확인, 시행일자 2026-06-02)";
+  `지방세특례제한법 제36조의3 (법제처 국가법령정보 Open API ${FIRST_TIME_BUYER_RULES_CONFIRMED_DATE} 조회, 시행일자 2026-06-02)`;
 export const FIRST_TIME_BUYER_TAX_CAVEAT =
   "전용 60㎡ 이하 소형 다가구·연립주택이거나 인구감소지역 소재 주택이면 최대 300만원까지 " +
   "감면될 수 있어요(일반 아파트 등은 200만원 기준으로 계산했어요). 3년 이내 매각·증여·임대 " +
   "전환 시 감면된 세액이 추징될 수 있어요.";
+
+/**
+ * QuestionFlow의 생애최초 서브질문 아래 짧은 안내 문구에서 쓰는 요약 캡션. 숫자는 위
+ * 상수(FIRST_TIME_BUYER_LTV_PERCENT 등)에서 직접 가져다 쓰고, 여기서는 "언제 기준 조문인지"와
+ * "달라질 수 있다"는 점만 간단히 덧붙인다 — 세부 출처·예외 조건은 결과 화면에 이미 있으므로
+ * 중복 기재하지 않는다.
+ */
+export const FIRST_TIME_BUYER_HINT_CAVEAT =
+  `${FIRST_TIME_BUYER_RULES_CONFIRMED_DATE} 확인한 법령 조문 기준이며, 법령 개정 시점이나 ` +
+  "은행별 내규, 주택 유형·지역에 따라 실제 적용은 달라질 수 있어요. 자세한 내용은 결과 화면에서 확인하세요.";
 
 export function getFirstTimeBuyerTaxReliefWon(priceWon: number, baseTaxWon: number): number {
   if (priceWon <= 0 || priceWon > FIRST_TIME_BUYER_TAX_PRICE_LIMIT_WON) return 0;
