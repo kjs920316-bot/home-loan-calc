@@ -7,9 +7,29 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_URL = "https://home-loan-calc-eosin.vercel.app";
+const TITLE = "내한도확인 - 부동산 매수 계산기";
+const DESCRIPTION = "몇 가지 질문으로 내 대출 한도와 매매·전세 거래 가능 여부를 확인해보세요.";
+
 export const metadata: Metadata = {
-  title: "내한도확인 - 부동산 매수 계산기",
-  description: "몇 가지 질문으로 내 대출 한도와 매매·전세 거래 가능 여부를 확인해보세요.",
+  metadataBase: new URL(SITE_URL),
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: {
+    title: TITLE,
+    description: DESCRIPTION,
+    url: SITE_URL,
+    siteName: TITLE,
+    images: [{ url: "/og-image.png", width: 1024, height: 500 }],
+    locale: "ko_KR",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+    images: ["/og-image.png"],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
