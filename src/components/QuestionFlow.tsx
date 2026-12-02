@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { registerBackHandler } from "@/lib/hardwareBack";
 import { Answers, HousingStatus } from "@/lib/types";
 import {
   DEFAULT_INTEREST_RATE_PERCENT,
@@ -181,6 +182,14 @@ export default function QuestionFlow() {
 
   const next = () => setStep((s) => Math.min(s + 1, TOTAL_STEPS));
   const back = () => setStep((s) => Math.max(s - 1, 0));
+
+  useEffect(() => {
+    if (step === 0) return;
+    return registerBackHandler(() => {
+      back();
+      return true;
+    });
+  }, [step]);
 
   if (step === TOTAL_STEPS) {
     const result = calculate(answers);
