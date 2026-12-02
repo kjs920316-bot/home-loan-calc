@@ -1,0 +1,38 @@
+name: Check law updates
+
+on:
+  schedule:
+    - cron: "0 1 * * 1" # 매주 월요일 10:00 KST
+  workflow_dispatch: {}
+
+permissions:
+  issues: write
+
+jobs:
+  check-law-updates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Run law update check
+        env:
+          LAW_OPEN_API_OC: ${{ secrets.LAW_OPEN_API_OC }}
+        run: npx tsx scripts/check-law-updates.ts
+      - name: Open issue when a change or check failure is detected
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `법령 변경 감지 — ${new Date().toISOString().slice(0, 10)}`,
+              body:
+                "자동 법령 체크(scripts/check-law-updates.ts)에서 변경 또는 확인 실패가 감지됐어요.\n\n" +
+                `[워크플로 실행 로그 보기](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})\n\n` +
+                "src/lib/regulations.ts 를 직접 재검토해주세요.",
+              labels: ["law-update"],
+            });

@@ -34,6 +34,14 @@ async function fetchAdmRulTables(id: string): Promise<Jomun[]> {
   return data.AdmRulService.별표.별표단위;
 }
 
+async function fetchLawAttachments(mst: string): Promise<Jomun[]> {
+  const url = `https://www.law.go.kr/DRF/lawService.do?OC=${requireOC()}&target=law&MST=${mst}&type=JSON`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`법제처 API 호출 실패(law, 별표): ${res.status} ${res.statusText}`);
+  const data = (await res.json()) as { 법령: { 별표: { 별표단위: Jomun[] } } };
+  return data.법령.별표.별표단위;
+}
+
 function loadSnapshot(fileName: string): Jomun {
   const filePath = path.join(process.cwd(), "data", "law-snapshots", fileName);
   const raw = fs.readFileSync(filePath, "utf-8");
@@ -70,6 +78,22 @@ const CHECKS: Check[] = [
     fetchLive: async () => {
       const tables = await fetchAdmRulTables("2100000285624");
       return tables.find((t) => t["별표번호"] === "0006");
+    },
+  },
+  {
+    label: "지방세특례제한법 제36조의3(생애최초 주택 구입에 대한 취득세 감면)",
+    snapshotFile: "jibangsetukryejehanbeop_jo36-3.json",
+    fetchLive: async () => {
+      const articles = await fetchLawArticles("286607");
+      return articles.find((j) => j["조문번호"] === "36" && j["조문가지번호"] === "3");
+    },
+  },
+  {
+    label: "공인중개사법 시행규칙 별표1(주택 중개보수 상한요율)",
+    snapshotFile: "gonginjunggaesabeop_byeoppyo1.json",
+    fetchLive: async () => {
+      const tables = await fetchLawAttachments("288753");
+      return tables.find((t) => t["별표번호"] === "0001" && String(t["별표제목"] ?? "").includes("중개보수"));
     },
   },
 ];
