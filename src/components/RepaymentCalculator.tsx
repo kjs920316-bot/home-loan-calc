@@ -51,7 +51,7 @@ export default function RepaymentCalculator() {
     if (query) {
       if (query.loanWon) setLoanWon(query.loanWon);
       if (query.ratePercent) setRatePercent(query.ratePercent);
-      if (query.years) setYears(query.years);
+      if (query.years) setYears(Math.min(99, query.years));
       if (query.lockToBullet) {
         setLockToBullet(true);
         setMethod("bullet");
@@ -110,8 +110,11 @@ export default function RepaymentCalculator() {
           <input
             type="number"
             min={1}
+            max={99}
             value={years}
-            onChange={(e) => setYears(Math.max(1, Number(e.target.value) || DEFAULT_LOAN_YEARS))}
+            onChange={(e) =>
+              setYears(Math.min(99, Math.max(1, Number(e.target.value) || DEFAULT_LOAN_YEARS)))
+            }
             className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           />
         </label>
