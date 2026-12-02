@@ -8,6 +8,7 @@ import {
   GRADUATED_ANNUAL_GROWTH_RATE_PERCENT,
   REPAYMENT_METHOD_LABEL,
   RepaymentMethod,
+  computeRepaymentSchedule,
   computeRepaymentSummary,
 } from "@/lib/repayment";
 import { DEFAULT_INTEREST_RATE_PERCENT, DEFAULT_LOAN_YEARS } from "@/lib/regulations";
@@ -60,13 +61,15 @@ export default function RepaymentCalculator() {
   }, []);
 
   const effectiveGraceYears = method === "bullet" ? 0 : Math.min(graceYears, Math.max(0, years - 1));
-  const summary = computeRepaymentSummary({
+  const repaymentInput = {
     loanWon,
     annualRatePercent: ratePercent,
     years,
     graceYears: effectiveGraceYears,
     method,
-  });
+  };
+  const summary = computeRepaymentSummary(repaymentInput);
+  const schedule = computeRepaymentSchedule(repaymentInput);
 
   return (
     <div className="space-y-6">
@@ -195,6 +198,37 @@ export default function RepaymentCalculator() {
           참고용 추정치예요.
         </p>
       </div>
+
+      <details className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <summary className="cursor-pointer select-none text-sm font-medium text-slate-500">
+          회차별 상환 스케줄 보기 (전체 {schedule.length}개월)
+        </summary>
+        <div className="mt-3 max-h-96 overflow-y-auto rounded-lg border border-slate-100">
+          <table className="w-full text-right text-xs">
+            <thead className="sticky top-0 bg-slate-50 text-slate-500">
+              <tr>
+                <th className="px-2 py-2 text-left font-medium">회차</th>
+                <th className="px-2 py-2 font-medium">원금</th>
+                <th className="px-2 py-2 font-medium">이자</th>
+                <th className="px-2 py-2 font-medium">월 상환액</th>
+                <th className="px-2 py-2 font-medium">잔액</th>
+              </tr>
+            </thead>
+            <tbody>
+              {schedule.map((row) => (
+                <tr key={row.month} className="border-t border-slate-100 text-slate-700">
+                  <td className="px-2 py-1.5 text-left">{row.month}</td>
+                  <td className="px-2 py-1.5">{Math.round(row.principalWon).toLocaleString("ko-KR")}</td>
+                  <td className="px-2 py-1.5">{Math.round(row.interestWon).toLocaleString("ko-KR")}</td>
+                  <td className="px-2 py-1.5 font-medium">{Math.round(row.paymentWon).toLocaleString("ko-KR")}</td>
+                  <td className="px-2 py-1.5">{Math.round(row.balanceWon).toLocaleString("ko-KR")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-slate-400">단위: 원. 거치기간이 있으면 그 기간도 회차에 포함돼요.</p>
+      </details>
     </div>
   );
 }

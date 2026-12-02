@@ -23,6 +23,16 @@ export type RepaymentInput = {
   method: RepaymentMethod;
 };
 
+export type RepaymentScheduleRow = {
+  /** 1부터 시작하는 회차(거치기간 포함 전체 기간 기준). */
+  month: number;
+  principalWon: number;
+  interestWon: number;
+  paymentWon: number;
+  /** 이 회차 상환 후 남은 대출잔액. */
+  balanceWon: number;
+};
+
 export type RepaymentSummary = {
   graceMonths: number;
   /** 거치기간 중 월 상환액(이자만). 거치기간이 없으면 0. */
@@ -42,81 +52,71 @@ function monthlyRateOf(annualRatePercent: number): number {
   return annualRatePercent / 100 / 12;
 }
 
-export function computeRepaymentSummary(input: RepaymentInput): RepaymentSummary {
+/**
+ * 회차별(1개월 단위) 원금/이자/상환액/잔액 스케줄을 전부 계산합니다. computeRepaymentSummary는
+ * 이 스케줄을 집계해서 만들기 때문에, 요약 수치와 상환 스케줄 표가 서로 어긋날 일이 없습니다.
+ */
+export function computeRepaymentSchedule(input: RepaymentInput): RepaymentScheduleRow[] {
   const loan = Math.max(0, input.loanWon);
   const r = monthlyRateOf(input.annualRatePercent);
   const totalMonths = Math.max(1, Math.round(input.years * 12));
+  const rows: RepaymentScheduleRow[] = [];
 
   if (input.method === "bullet") {
-    const monthly = loan * r;
-    const totalInterestWon = monthly * totalMonths;
-    return {
-      graceMonths: 0,
-      graceMonthlyPaymentWon: 0,
-      firstMonthPaymentWon: monthly,
-      lastMonthPaymentWon: monthly,
-      averageMonthlyPaymentWon: monthly,
-      totalInterestWon,
-      totalPaymentWon: totalInterestWon + loan,
-    };
+    let balance = loan;
+    for (let m = 1; m <= totalMonths; m++) {
+      const interestWon = balance * r;
+      const isLast = m === totalMonths;
+      const principalWon = isLast ? balance : 0;
+      balance = isLast ? 0 : balance;
+      rows.push({ month: m, principalWon, interestWon, paymentWon: principalWon + interestWon, balanceWon: balance });
+    }
+    return rows;
   }
 
   const graceMonths = Math.max(0, Math.min(totalMonths - 1, Math.round(input.graceYears * 12)));
   const amortMonths = totalMonths - graceMonths;
-  const graceMonthlyPaymentWon = graceMonths > 0 ? loan * r : 0;
-  const graceInterestWon = graceMonthlyPaymentWon * graceMonths;
+  let balance = loan;
 
-  if (amortMonths <= 0) {
-    // 거치기간이 전체 대출기간과 같거나 더 긴 극단적인 입력 — 전체를 이자만 내는 것으로 처리.
-    const monthly = loan * r;
-    const totalInterestWon = monthly * totalMonths;
-    return {
-      graceMonths: totalMonths,
-      graceMonthlyPaymentWon: monthly,
-      firstMonthPaymentWon: monthly,
-      lastMonthPaymentWon: monthly,
-      averageMonthlyPaymentWon: monthly,
-      totalInterestWon,
-      totalPaymentWon: totalInterestWon + loan,
-    };
+  for (let m = 1; m <= graceMonths; m++) {
+    const interestWon = balance * r;
+    rows.push({ month: m, principalWon: 0, interestWon, paymentWon: interestWon, balanceWon: balance });
   }
 
   if (input.method === "equalPI") {
     const factor =
-      r === 0
-        ? 1 / amortMonths
-        : (r * Math.pow(1 + r, amortMonths)) / (Math.pow(1 + r, amortMonths) - 1);
-    const monthly = loan * factor;
-    const totalPaymentAfterGrace = monthly * amortMonths;
-    const amortInterestWon = totalPaymentAfterGrace - loan;
-    return {
-      graceMonths,
-      graceMonthlyPaymentWon,
-      firstMonthPaymentWon: monthly,
-      lastMonthPaymentWon: monthly,
-      averageMonthlyPaymentWon: monthly,
-      totalInterestWon: amortInterestWon + graceInterestWon,
-      totalPaymentWon: totalPaymentAfterGrace + graceInterestWon,
-    };
+      r === 0 ? 1 / amortMonths : (r * Math.pow(1 + r, amortMonths)) / (Math.pow(1 + r, amortMonths) - 1);
+    const payment = balance * factor;
+    for (let k = 1; k <= amortMonths; k++) {
+      const interestWon = balance * r;
+      const principalWon = k === amortMonths ? balance : payment - interestWon;
+      balance = Math.max(0, balance - principalWon);
+      rows.push({
+        month: graceMonths + k,
+        principalWon,
+        interestWon,
+        paymentWon: principalWon + interestWon,
+        balanceWon: balance,
+      });
+    }
+    return rows;
   }
 
   if (input.method === "equalPrincipal") {
     const principalPerMonth = loan / amortMonths;
-    const firstMonthPaymentWon = principalPerMonth + loan * r;
-    const lastMonthPaymentWon = principalPerMonth + principalPerMonth * r;
-    // 월 k(1-base)의 이자 = principalPerMonth * r * (amortMonths - k + 1)이므로
-    // 전체 이자 합 = principalPerMonth * r * (amortMonths*(amortMonths+1)/2)
-    const amortInterestWon = principalPerMonth * r * ((amortMonths * (amortMonths + 1)) / 2);
-    const totalPaymentAfterGrace = loan + amortInterestWon;
-    return {
-      graceMonths,
-      graceMonthlyPaymentWon,
-      firstMonthPaymentWon,
-      lastMonthPaymentWon,
-      averageMonthlyPaymentWon: totalPaymentAfterGrace / amortMonths,
-      totalInterestWon: amortInterestWon + graceInterestWon,
-      totalPaymentWon: totalPaymentAfterGrace + graceInterestWon,
-    };
+    for (let k = 1; k <= amortMonths; k++) {
+      const interestWon = balance * r;
+      const principalWon = k === amortMonths ? balance : principalPerMonth;
+      balance = Math.max(0, balance - principalWon);
+      rows.push({
+        month: graceMonths + k,
+        principalWon,
+        interestWon,
+        paymentWon: principalWon + interestWon,
+        balanceWon: balance,
+      });
+    }
+    return rows;
   }
 
   // graduated(체증식): 해마다 GRADUATED_ANNUAL_GROWTH_RATE_PERCENT%씩 월 상환액이 늘어난다고
@@ -135,24 +135,50 @@ export function computeRepaymentSummary(input: RepaymentInput): RepaymentSummary
     }
     presentValueFactor += Math.pow(1 + g, k) * yearDiscount;
   }
-
   const firstYearMonthlyPaymentWon = presentValueFactor > 0 ? loan / presentValueFactor : 0;
-  const lastMonthPaymentWon = firstYearMonthlyPaymentWon * Math.pow(1 + g, totalYears - 1);
 
-  let totalPaymentAfterGrace = 0;
+  let monthCounter = 0;
   for (let k = 0; k < totalYears; k++) {
     const monthsInYear = k === totalYears - 1 && remainderMonths > 0 ? remainderMonths : 12;
-    totalPaymentAfterGrace += firstYearMonthlyPaymentWon * Math.pow(1 + g, k) * monthsInYear;
+    const yearPaymentWon = firstYearMonthlyPaymentWon * Math.pow(1 + g, k);
+    for (let m = 1; m <= monthsInYear; m++) {
+      monthCounter++;
+      const interestWon = balance * r;
+      const isLast = monthCounter === amortMonths;
+      const principalWon = isLast ? balance : yearPaymentWon - interestWon;
+      balance = Math.max(0, balance - principalWon);
+      rows.push({
+        month: graceMonths + monthCounter,
+        principalWon,
+        interestWon,
+        paymentWon: principalWon + interestWon,
+        balanceWon: balance,
+      });
+    }
   }
-  const amortInterestWon = totalPaymentAfterGrace - loan;
+  return rows;
+}
+
+export function computeRepaymentSummary(input: RepaymentInput): RepaymentSummary {
+  const totalMonths = Math.max(1, Math.round(input.years * 12));
+  const graceMonths =
+    input.method === "bullet" ? 0 : Math.max(0, Math.min(totalMonths - 1, Math.round(input.graceYears * 12)));
+
+  const schedule = computeRepaymentSchedule(input);
+  const graceRows = schedule.slice(0, graceMonths);
+  const amortRows = schedule.slice(graceMonths);
+
+  const totalInterestWon = schedule.reduce((sum, row) => sum + row.interestWon, 0);
+  const totalPaymentWon = schedule.reduce((sum, row) => sum + row.paymentWon, 0);
+  const amortPaymentSum = amortRows.reduce((sum, row) => sum + row.paymentWon, 0);
 
   return {
     graceMonths,
-    graceMonthlyPaymentWon,
-    firstMonthPaymentWon: firstYearMonthlyPaymentWon,
-    lastMonthPaymentWon,
-    averageMonthlyPaymentWon: totalPaymentAfterGrace / amortMonths,
-    totalInterestWon: amortInterestWon + graceInterestWon,
-    totalPaymentWon: totalPaymentAfterGrace + graceInterestWon,
+    graceMonthlyPaymentWon: graceRows.length > 0 ? graceRows[0].paymentWon : 0,
+    firstMonthPaymentWon: amortRows.length > 0 ? amortRows[0].paymentWon : 0,
+    lastMonthPaymentWon: amortRows.length > 0 ? amortRows[amortRows.length - 1].paymentWon : 0,
+    averageMonthlyPaymentWon: amortRows.length > 0 ? amortPaymentSum / amortRows.length : 0,
+    totalInterestWon,
+    totalPaymentWon,
   };
 }
