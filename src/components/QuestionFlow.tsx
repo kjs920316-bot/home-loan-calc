@@ -70,7 +70,7 @@ function StepShell({
         {onBack && (
           <button
             onClick={onBack}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600 transition hover:bg-slate-50"
+            className="rounded-lg border border-slate-400 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
           >
             이전
           </button>
