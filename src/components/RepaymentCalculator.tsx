@@ -206,8 +206,9 @@ export default function RepaymentCalculator() {
         <summary className="cursor-pointer select-none text-sm font-medium text-slate-500">
           회차별 상환 스케줄 보기 (전체 {schedule.length}개월)
         </summary>
-        <div className="mt-3 max-h-96 overflow-y-auto rounded-lg border border-slate-100">
-          <table className="w-full text-right text-xs">
+        <p className="mt-2 text-xs text-slate-400">화면이 좁으면 표를 좌우로 스크롤해서 보세요.</p>
+        <div className="mt-2 max-h-96 overflow-x-auto overflow-y-auto rounded-lg border border-slate-100">
+          <table className="w-full min-w-[480px] text-right text-xs">
             <thead className="sticky top-0 bg-slate-50 text-slate-500">
               <tr>
                 <th className="px-2 py-2 text-left font-medium">회차</th>
