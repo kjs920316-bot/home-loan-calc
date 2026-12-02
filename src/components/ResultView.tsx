@@ -6,12 +6,34 @@ import html2canvas from "html2canvas";
 import { CalcResult } from "@/lib/types";
 import { formatEokwon, formatKoreanWon } from "@/lib/money";
 import {
+  DEFAULT_LOAN_YEARS,
   FIRST_TIME_BUYER_LTV_CAVEAT,
   FIRST_TIME_BUYER_LTV_SOURCE,
   FIRST_TIME_BUYER_TAX_CAVEAT,
   FIRST_TIME_BUYER_TAX_SOURCE,
   JEONSE_GUARANTEE_SOURCE,
 } from "@/lib/regulations";
+
+function buildRepaymentLink(loanWon: number, ratePercent: number, years: number, lockToBullet: boolean): string {
+  const params = new URLSearchParams({
+    loan: String(Math.round(loanWon)),
+    rate: String(ratePercent),
+    years: String(years),
+  });
+  if (lockToBullet) params.set("locked", "bullet");
+  return `/repayment?${params.toString()}`;
+}
+
+function CheckRepaymentButton({ href }: { href: string }) {
+  return (
+    <Link
+      href={href}
+      className="mt-3 inline-block rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-100"
+    >
+      월 상환액 확인하기 →
+    </Link>
+  );
+}
 
 const BINDING_LABEL: Record<string, string> = {
   ltv: "LTV(담보가치)",
@@ -130,10 +152,13 @@ export default function ResultView({
   result,
   onBack,
   onRestart,
+  interestRatePercent,
 }: {
   result: CalcResult;
   onBack?: () => void;
   onRestart?: () => void;
+  /** 월 상환액 계산기로 넘길 때 기본값으로 쓸 금리. 안 주면 결과 화면엔 그냥 안 보여줌(버튼 숨김 아님, 계산기 쪽 기본값 사용). */
+  interestRatePercent?: number;
 }) {
   const captureRef = useRef<HTMLDivElement>(null);
 
@@ -221,6 +246,20 @@ export default function ResultView({
                 총 필요자금: {formatEokwon(targetPurchaseResult.costBreakdown.totalCashNeededWon)}
               </li>
             </ul>
+
+            {targetPurchaseResult.feasible &&
+              !targetPurchaseResult.isGapInvestment &&
+              targetPurchaseResult.costBreakdown.loanWon > 0 && (
+                <CheckRepaymentButton
+                  href={buildRepaymentLink(
+                    targetPurchaseResult.costBreakdown.loanWon,
+                    interestRatePercent ?? 4.5,
+                    DEFAULT_LOAN_YEARS,
+                    false
+                  )}
+                />
+              )}
+
             <p className="mt-3 text-xs text-slate-500">
               이사비·기타비용(법무사/국민주택채권 등)은 공식 수치가 아닌 보수적 추정값이라 실제
               견적과 차이가 날 수 있어요.
@@ -267,6 +306,18 @@ export default function ResultView({
                     필요 자기자본: {formatEokwon(targetJeonseResult.costBreakdown.requiredEquityWon)}
                   </li>
                 </ul>
+
+                {targetJeonseResult.feasible && targetJeonseResult.costBreakdown.guaranteeLoanWon > 0 && (
+                  <CheckRepaymentButton
+                    href={buildRepaymentLink(
+                      targetJeonseResult.costBreakdown.guaranteeLoanWon,
+                      interestRatePercent ?? 4.5,
+                      DEFAULT_LOAN_YEARS,
+                      true
+                    )}
+                  />
+                )}
+
                 <p className="mt-3 text-xs text-slate-500">
                   {JEONSE_GUARANTEE_SOURCE} 기준이에요. 소득 수준에 따른 한도(상환능력별 한도)는
                   반영하지 않았고, 기존에 받은 전세자금보증이 없다고 가정했어요 — 실제 한도는 이보다

@@ -192,6 +192,7 @@ export default function QuestionFlow() {
           setAnswers(DEFAULT_ANSWERS);
           setStep(0);
         }}
+        interestRatePercent={answers.interestRatePercent}
       />
     );
   }

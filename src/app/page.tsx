@@ -6,7 +6,13 @@ export default function Home() {
     <div className="flex flex-1 justify-center bg-[#f5f8fc] px-4 py-10">
       <main className="w-full max-w-md">
         <h1 className="mb-1 text-xl font-bold text-[#10182c]">부동산 매매진단</h1>
-        <p className="mb-6 text-sm text-slate-500">몇 가지 질문으로 내 대출 한도와 매매·전세 거래 가능 여부를 확인해보세요</p>
+        <p className="mb-3 text-sm text-slate-500">몇 가지 질문으로 내 대출 한도와 매매·전세 거래 가능 여부를 확인해보세요</p>
+        <Link
+          href="/repayment"
+          className="mb-6 inline-block text-sm text-blue-600 underline underline-offset-2 hover:text-blue-700"
+        >
+          대출금액·기간만 바로 넣고 월 상환액만 계산하기 →
+        </Link>
         <QuestionFlow />
         <footer className="mt-10 text-center text-xs text-slate-400">
           <Link href="/terms" className="hover:text-blue-600 hover:underline">
