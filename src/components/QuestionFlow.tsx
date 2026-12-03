@@ -472,6 +472,7 @@ export default function QuestionFlow() {
                   type="number"
                   min={0}
                   value={answers.marriage.yearsSinceMarriage ?? 0}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) =>
                     setAnswers({
                       ...answers,
@@ -504,7 +505,7 @@ export default function QuestionFlow() {
             </OptionButton>
             <OptionButton
               selected={answers.children.hasChildren}
-              onClick={() => setAnswers({ ...answers, children: { hasChildren: true, count: 1, hasChildUnder2: false } })}
+              onClick={() => setAnswers({ ...answers, children: { hasChildren: true, count: 0, hasChildUnder2: false } })}
             >
               있어요
             </OptionButton>
@@ -516,10 +517,11 @@ export default function QuestionFlow() {
                 자녀 수
                 <input
                   type="number"
-                  min={1}
-                  value={answers.children.count ?? 1}
+                  min={0}
+                  value={answers.children.count ?? 0}
+                  onFocus={(e) => e.target.select()}
                   onChange={(e) =>
-                    setAnswers({ ...answers, children: { ...answers.children, count: Math.max(1, Number(e.target.value) || 1) } })
+                    setAnswers({ ...answers, children: { ...answers.children, count: Math.max(0, Number(e.target.value) || 0) } })
                   }
                   className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
