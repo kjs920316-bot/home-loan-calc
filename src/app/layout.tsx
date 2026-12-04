@@ -10,7 +10,7 @@ const geistMono = Geist_Mono({
 
 const SITE_URL = "https://home-loan-calc-eosin.vercel.app";
 const TITLE = "부동산 매매진단";
-const DESCRIPTION = "몇 가지 질문으로 내 대출 한도와 매매·전세 거래 가능 여부를 확인해보세요.";
+const DESCRIPTION = "몇 가지 질문으로 내 대출 한도와 매매·전세 가능 여부, 월 상환액까지 확인해보세요.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     url: SITE_URL,
     siteName: TITLE,
-    images: [{ url: "/og-image.png", width: 1024, height: 500 }],
+    images: [{ url: "/og-image-v2.png", width: 1024, height: 500 }],
     locale: "ko_KR",
     type: "website",
   },
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: TITLE,
     description: DESCRIPTION,
-    images: ["/og-image.png"],
+    images: ["/og-image-v2.png"],
   },
 };
 
