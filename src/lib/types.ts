@@ -86,6 +86,8 @@ export type TargetPropertyResult = {
   feasible: boolean;
   shortfallWon: number; // 불가능하면 부족한 자기자본, 가능하면 0
   costBreakdown: TargetCostBreakdown;
+  // 이 매물 가격 기준 LTV/DSR/지역상한 분해. 갭투자는 은행 대출 자체를 안 쓰므로 null.
+  limitBreakdown: LimitBreakdown | null;
 };
 
 export type JeonseCostBreakdown = {

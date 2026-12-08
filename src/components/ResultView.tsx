@@ -250,6 +250,16 @@ export default function ResultView({
     targetJeonseResult,
   } = result;
 
+  // 대출 한도 분해는 가능하면 사용자가 위에서 입력한 목표 매물 가격을 기준으로 보여주고
+  // (갭투자는 은행 대출 자체가 없으니 제외), 목표 매물이 없거나(범위만 궁금해요) 전세를
+  // 선택한 경우에만 "최대 매수 가능가" 기준으로 대신 보여줍니다.
+  const showLimitBreakdown = !targetPurchaseResult || !targetPurchaseResult.isGapInvestment;
+  const limitBreakdown = targetPurchaseResult?.limitBreakdown ?? breakdown;
+  const limitBasisPriceWon = targetPurchaseResult ? targetPurchaseResult.priceWon : estimatedAffordableRangeWon[1];
+  const limitBasisLabel = targetPurchaseResult
+    ? `목표 매물 가격 ${formatEokwon(limitBasisPriceWon)} 기준`
+    : `최대 매수 가능가 ${formatEokwon(limitBasisPriceWon)} 기준`;
+
   return (
     <div className="space-y-6">
       <SaveImageButton targetRef={captureRef} />
@@ -340,12 +350,9 @@ export default function ResultView({
               </p>
               {!targetPurchaseResult.isGapInvestment && (
                 <p className="mt-2">
-                  참고로 부족한 자본을 목표가에서 그대로 뺀 값은 아래 &quot;예상 매수 가능
-                  가격대&quot;와 정확히 일치하지 않을 수 있어요 — 가격이 높을수록 받을 수 있는
-                  대출(LTV)도 같이 커지기 때문에, 두 수치는 1:1로 비례하지 않아요. 같은 이유로
-                  위 대출금과 아래 &quot;대출 한도 분해&quot;의 최종 대출 한도도 서로 다른
-                  가격(이 매물 가격 vs. 매수 가능 가격대)을 기준으로 각각 계산된 거라 값이 다를
-                  수 있어요 — 둘 중 어느 쪽이 더 크거나 작다고 이상한 게 아니에요.
+                  위 대출금과 아래 &quot;대출 한도 분해&quot;의 최종 대출 한도는 같은 매물
+                  가격({formatEokwon(targetPurchaseResult.priceWon)})을 기준으로 계산한 같은
+                  숫자예요.
                 </p>
               )}
             </CollapsibleNote>
@@ -403,43 +410,58 @@ export default function ResultView({
           </section>
         )}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-medium text-slate-500">예상 매수 가능 가격대</h2>
-          <p className="mt-1 text-2xl font-bold text-blue-600">
-            {formatEokwon(estimatedAffordableRangeWon[0])} ~ {formatEokwon(estimatedAffordableRangeWon[1])}
-          </p>
-          <p className="mt-1 text-xs text-slate-400">
-            지금 가진 자산을 자기자본으로 전부 쓰고 대출도 한도까지 받는다고 가정했을 때 살 수
-            있는 가격 범위예요(최대 매수 가능가의 95%~100%).
-          </p>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-medium text-slate-500">
-            대출 한도 분해 <span className="font-normal text-slate-400">(매수 가능 가격대 기준)</span>
-          </h2>
-          <InfoTable
-            rows={[
-              { label: "LTV 기준 한도", value: formatEokwon(breakdown.ltvLimitWon) },
-              { label: "DSR 기준 한도 (스트레스 금리 적용)", value: formatEokwon(breakdown.dsrLimitWon) },
-              ...(breakdown.regionCapWon !== null
-                ? [{ label: "지역별 절대 상한", value: formatEokwon(breakdown.regionCapWon) }]
-                : []),
-              ...(breakdown.firstTimeBuyerCapWon !== null
-                ? [{ label: "생애최초 구입자 대출한도", value: formatEokwon(breakdown.firstTimeBuyerCapWon) }]
-                : []),
-              { label: "최종 대출 한도", value: formatEokwon(breakdown.finalLimitWon), emphasize: true },
-            ]}
-          />
-          <LimitExplanation breakdown={breakdown} rateContext={rateContext} />
-          {breakdown.firstTimeBuyerCapWon !== null && (
-            <p className="mt-3 text-xs text-slate-500">
-              생애최초 LTV·한도 출처: {FIRST_TIME_BUYER_LTV_SOURCE}. {FIRST_TIME_BUYER_LTV_CAVEAT}
-              <br />
-              생애최초 취득세 감면 출처: {FIRST_TIME_BUYER_TAX_SOURCE}. {FIRST_TIME_BUYER_TAX_CAVEAT}
+        {!targetPurchaseResult && !targetJeonseResult && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-sm font-medium text-slate-500">매수 가능 가격대</h2>
+            <p className="mt-1 text-2xl font-bold text-blue-600">
+              {formatEokwon(estimatedAffordableRangeWon[0])} ~ {formatEokwon(estimatedAffordableRangeWon[1])}
             </p>
-          )}
-        </section>
+            <p className="mt-1 text-xs text-slate-400">
+              지금 가진 자산을 자기자본으로 전부 쓰고, LTV·DSR 중 더 작은(더 빡빡한) 쪽 기준으로
+              대출을 한도까지 받는다고 가정했을 때 살 수 있는 가격 범위예요(최대 매수 가능가의
+              95%~100%).
+            </p>
+          </section>
+        )}
+
+        {showLimitBreakdown && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-sm font-medium text-slate-500">
+              대출 한도 분해 <span className="font-normal text-slate-400">({limitBasisLabel})</span>
+            </h2>
+            <InfoTable
+              rows={[
+                {
+                  label: (
+                    <>
+                      LTV 기준 한도{" "}
+                      <span className="text-xs text-slate-400">
+                        ({formatEokwon(limitBasisPriceWon)} × {Math.round(rateContext.ltvPercent * 100)}%)
+                      </span>
+                    </>
+                  ),
+                  value: formatEokwon(limitBreakdown.ltvLimitWon),
+                },
+                { label: "DSR 기준 한도 (스트레스 금리 적용)", value: formatEokwon(limitBreakdown.dsrLimitWon) },
+                ...(limitBreakdown.regionCapWon !== null
+                  ? [{ label: "지역별 절대 상한", value: formatEokwon(limitBreakdown.regionCapWon) }]
+                  : []),
+                ...(limitBreakdown.firstTimeBuyerCapWon !== null
+                  ? [{ label: "생애최초 구입자 대출한도", value: formatEokwon(limitBreakdown.firstTimeBuyerCapWon) }]
+                  : []),
+                { label: "최종 대출 한도", value: formatEokwon(limitBreakdown.finalLimitWon), emphasize: true },
+              ]}
+            />
+            <LimitExplanation breakdown={limitBreakdown} rateContext={rateContext} />
+            {limitBreakdown.firstTimeBuyerCapWon !== null && (
+              <p className="mt-3 text-xs text-slate-500">
+                생애최초 LTV·한도 출처: {FIRST_TIME_BUYER_LTV_SOURCE}. {FIRST_TIME_BUYER_LTV_CAVEAT}
+                <br />
+                생애최초 취득세 감면 출처: {FIRST_TIME_BUYER_TAX_SOURCE}. {FIRST_TIME_BUYER_TAX_CAVEAT}
+              </p>
+            )}
+          </section>
+        )}
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-sm font-medium text-slate-500">참고할 만한 정책대출</h2>

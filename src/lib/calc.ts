@@ -253,12 +253,22 @@ function evaluateTargetProperty(
 
   let loanWon = 0;
   let jeonseDepositWon = 0;
+  let limitBreakdown: LimitBreakdown | null = null;
 
   if (target.isGapInvestment) {
     // 갭투자: 은행 대출 없이 세입자의 전세보증금으로 자금을 충당합니다.
     jeonseDepositWon = Math.max(0, target.expectedJeonseDepositWon || 0);
   } else {
-    loanWon = computeLoanAtPrice(priceWon, ltvPercent, dsrLimitWon, answers.regionCode, firstTimeBuyer).loanWon;
+    const loanAtPrice = computeLoanAtPrice(priceWon, ltvPercent, dsrLimitWon, answers.regionCode, firstTimeBuyer);
+    loanWon = loanAtPrice.loanWon;
+    limitBreakdown = {
+      ltvLimitWon: loanAtPrice.ltvLoanWon,
+      dsrLimitWon,
+      regionCapWon: loanAtPrice.regionCapWon,
+      firstTimeBuyerCapWon: loanAtPrice.firstTimeBuyerCapWon,
+      finalLimitWon: loanAtPrice.loanWon,
+      bindingFactor: loanAtPrice.bindingFactor,
+    };
   }
 
   const requiredEquityWon = Math.max(0, costs.totalCashNeededWon - loanWon - jeonseDepositWon);
@@ -281,6 +291,7 @@ function evaluateTargetProperty(
       miscCostWon: costs.miscCostWon,
       totalCashNeededWon: costs.totalCashNeededWon,
     },
+    limitBreakdown,
   };
 }
 
