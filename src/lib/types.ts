@@ -55,6 +55,16 @@ export type LimitBreakdown = {
   bindingFactor: "ltv" | "dsr" | "regionCap" | "firstTimeBuyerCap";
 };
 
+// "왜 이 한도인지"를 설명하는 데 필요한, 가격과 무관한 배경 수치들 (가격별로 달라지는
+// LimitBreakdown과 달리 housingStatus/지역/금리로만 정해짐).
+export type RateContext = {
+  ltvPercent: number; // 예: 0.5 = 50%
+  regionRegulated: boolean;
+  baseRatePercent: number;
+  stressAddonPercent: number;
+  stressRatePercent: number; // baseRatePercent + stressAddonPercent
+};
+
 // 러프한 참고용 태그 — 정밀한 요건 매칭이 아니라 "이런 정책대출도 있다" 정도의 힌트입니다.
 export type LoanRecommendation = string;
 
@@ -95,6 +105,7 @@ export type TargetJeonseResult = {
 export type CalcResultOk = {
   blocked: false;
   breakdown: LimitBreakdown;
+  rateContext: RateContext;
   estimatedAffordableRangeWon: [number, number];
   recommendations: LoanRecommendation[];
   dataAsOf: string;

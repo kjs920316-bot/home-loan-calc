@@ -1,4 +1,4 @@
-import { Answers, CalcResult, LimitBreakdown, LoanRecommendation, TargetJeonseResult, TargetPropertyResult } from "./types";
+import { Answers, CalcResult, LimitBreakdown, LoanRecommendation, RateContext, TargetJeonseResult, TargetPropertyResult } from "./types";
 import {
   ACQUISITION_TAX_SOURCE,
   DATA_AS_OF,
@@ -197,6 +197,14 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
     bindingFactor: loanAtMaxPrice.bindingFactor,
   };
 
+  const rateContext: RateContext = {
+    ltvPercent,
+    regionRegulated: region.regulated,
+    baseRatePercent: rate,
+    stressAddonPercent: getStressDsrAddonPercent(region.regulated),
+    stressRatePercent: stressRate,
+  };
+
   const estimatedAffordableRangeWon: [number, number] = [
     Math.max(0, maxAffordablePrice * 0.95),
     Math.max(0, maxAffordablePrice),
@@ -213,6 +221,7 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
   return {
     blocked: false,
     breakdown,
+    rateContext,
     estimatedAffordableRangeWon,
     recommendations,
     dataAsOf: DATA_AS_OF,
