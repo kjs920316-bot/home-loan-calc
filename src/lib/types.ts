@@ -44,6 +44,10 @@ export type Answers = {
   // 생애최초 주택구입자 여부(본인+배우자 모두 과거 주택 소유 사실 없음). housingStatus가
   // "none"일 때만 의미가 있고, 그 외에는 calc.ts에서 무시함.
   firstTimeBuyer: boolean;
+  // 모기지신용보험(MCI)·모기지신용보증(MCG) 가입 가능 여부. 가입 가능하면 방공제(소액임차인
+  // 최우선변제금 차감)를 적용하지 않음. 기본값 false(방공제 적용)가 안전한 방향 — 가입 여부는
+  // 은행·상품마다 달라서 모르면 "아니요"를 기본으로 둠.
+  mciMcgAvailable: boolean;
 };
 
 export type LimitBreakdown = {
@@ -60,6 +64,7 @@ export type LimitBreakdown = {
 export type RateContext = {
   ltvPercent: number; // 예: 0.5 = 50%
   regionRegulated: boolean;
+  firstTimeBuyer: boolean;
   baseRatePercent: number;
   stressAddonPercent: number;
   stressRatePercent: number; // baseRatePercent + stressAddonPercent

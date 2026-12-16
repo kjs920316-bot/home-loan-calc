@@ -10,10 +10,12 @@
     "check-law": "tsx --env-file=.env.local scripts/check-law-updates.ts"
   },
   "dependencies": {
+    "@capacitor-firebase/analytics": "^8.7.0",
     "@capacitor/android": "^8.6.2",
     "@capacitor/app": "^8.1.2",
     "@capacitor/cli": "^8.6.2",
     "@capacitor/core": "^8.6.2",
+    "firebase": "^12.19.0",
     "html-to-image": "^1.11.13",
     "next": "16.4.6",
     "react": "19.3.0",

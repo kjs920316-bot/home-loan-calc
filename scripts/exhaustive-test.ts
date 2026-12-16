@@ -101,11 +101,13 @@ function buildCombinations(): Answers[] {
           const marriage = MARRIAGE_SAMPLE[i % MARRIAGE_SAMPLE.length];
           const children = CHILDREN_SAMPLE[i % CHILDREN_SAMPLE.length];
           const firstTimeBuyer = housingStatus === "none" && i % 2 === 0;
+          const mciMcgAvailable = i % 3 === 0;
           i++;
 
           combos.push({
             housingStatus,
             firstTimeBuyer,
+            mciMcgAvailable,
             regionCode,
             assetsWon,
             annualGrossIncomeWon,

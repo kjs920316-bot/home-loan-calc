@@ -12,6 +12,7 @@ import {
   FIRST_TIME_BUYER_TAX_CAVEAT,
   FIRST_TIME_BUYER_TAX_SOURCE,
   JEONSE_GUARANTEE_SOURCE,
+  LOCAL_EDU_TAX_CAVEAT,
 } from "@/lib/regulations";
 
 function buildRepaymentLink(loanWon: number, ratePercent: number, years: number, lockToBullet: boolean): string {
@@ -91,9 +92,11 @@ function CollapsibleNote({ summary, children }: { summary: string; children: Rea
 
 function LimitExplanation({ breakdown, rateContext }: { breakdown: LimitBreakdown; rateContext: RateContext }) {
   const ltvPercentLabel = `${Math.round(rateContext.ltvPercent * 100)}%`;
-  const regulatedNote = rateContext.regionRegulated
-    ? `규제지역이라 LTV가 70%에서 ${ltvPercentLabel}로 낮아진 수치예요.`
-    : `비규제지역이라 LTV ${ltvPercentLabel}이 적용됐어요.`;
+  const regulatedNote = rateContext.firstTimeBuyer
+    ? `생애최초 구입자라 ${rateContext.regionRegulated ? "규제지역" : "비규제지역"} 기준 LTV ${ltvPercentLabel}이 적용됐어요.`
+    : rateContext.regionRegulated
+      ? `규제지역이라 LTV가 70%에서 ${ltvPercentLabel}로 낮아진 수치예요.`
+      : `비규제지역이라 LTV ${ltvPercentLabel}이 적용됐어요.`;
 
   return (
     <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
@@ -306,7 +309,12 @@ export default function ResultView({
                       value: formatEokwon(targetPurchaseResult.costBreakdown.loanWon),
                     },
                 {
-                  label: "취득세",
+                  label: (
+                    <>
+                      취득세{" "}
+                      <span className="text-xs text-slate-400">(지방교육세 포함, 농특세 제외)</span>
+                    </>
+                  ),
                   value: (
                     <>
                       {formatEokwon(targetPurchaseResult.costBreakdown.acquisitionTaxWon)}
@@ -460,6 +468,10 @@ export default function ResultView({
                 생애최초 취득세 감면 출처: {FIRST_TIME_BUYER_TAX_SOURCE}. {FIRST_TIME_BUYER_TAX_CAVEAT}
               </p>
             )}
+            <p className="mt-3 text-xs text-slate-500">
+              LTV 기준 한도에는 방공제(소액임차인 최우선변제금)가 차감되어 있을 수 있어요
+              (모기지신용보험·보증 가입 가능 여부로 조정). {LOCAL_EDU_TAX_CAVEAT}
+            </p>
           </section>
         )}
 

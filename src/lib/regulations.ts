@@ -17,8 +17,11 @@
 
 export const DATA_AS_OF =
   "LTV: 금융위원회 공식 카드뉴스·정책브리핑(2026-08-13/14 게시분) 확인, 2026-12-09 재검증. " +
+  "생애최초 LTV 지역별 차등(규제 70%/비규제 80%): 금융위 2025-06-27·2025-10-17 공식 해명 확인, 2026-12-16 재검증. " +
   "DSR: 은행업감독규정 별표6(법제처 Open API) 확인(2026-11-19). " +
   "스트레스DSR: 금융위원회 행정지도 공고 제2026-362호(2026-07-01 시행) 확인. " +
+  "지방교육세: 지방세법 제151조 기준 산출값(2026-12-16, 조문 원문 미대조). " +
+  "방공제: 주택임대차보호법 시행령 제10조(2026-12-16 재확인). " +
   "규제지역 시군구 세부 목록은 여전히 보도자료·뉴스 기반 근사치.";
 
 export type Province = {
@@ -176,25 +179,26 @@ type HousingStatusLike = "none" | "one" | "multiple";
  * 점검할 때는 news/카드뉴스가 아니라 law.go.kr에서 별표6 원문을 직접 열어보는 걸 최우선으로.
  */
 export function getLtvPercent(housingStatus: HousingStatusLike, regulated: boolean, firstTimeBuyer = false): number {
-  if (housingStatus === "none" && firstTimeBuyer) return FIRST_TIME_BUYER_LTV_PERCENT;
+  if (housingStatus === "none" && firstTimeBuyer) return getFirstTimeBuyerLtvPercent(regulated);
   if (housingStatus === "multiple") return regulated ? 0 : 0.6;
   return regulated ? 0.4 : 0.7;
 }
 
 /**
- * 출처: 은행업감독규정 별표6 제2장 2호바목(2) — 법제처 Open API(target=admrul)로 2026-11-22
- * 직접 조회한 현행 조문(행정규칙 2026-09-29 개정/2026-10-02 시행) 원문:
- * "생애최초주택구매자의 주택구입 목적 주택담보대출의 경우에는 담보인정비율을 80% 이내에서
- * 취급할 수 있다. 다만, 이 경우 주택담보대출금액은 6억원을 초과할 수 없다."
- * "생애최초주택구매자"는 같은 별표 1호로목 정의: "세대 구성원 모두가 과거에 주택을 소유한
- * 사실이 없는 자". 조문에는 규제지역/비규제지역 구분이 없어 동일하게 80%/6억원을 적용함.
- *
- * 참고(의도적으로 미반영): 2025-06-27 금융위 "가계부채 관리 강화 방안" 등 일부 보도자료·
- * 언론 기사는 수도권·규제지역 생애최초 LTV를 70%로 낮췄다고 전하지만, 법제처에 등록된 별표6
- * 현행 조문(가장 최근 개정일 2026-09-29) 자체에는 그런 지역 구분이 없음. 이 코드베이스는
- * 기존에도 "보도자료보다 현행 행정규칙 원문을 우선"하는 원칙을 썼으므로(LTV 50%/70% 정정
- * 사례 참고) 동일하게 조문 원문(80%/6억)을 기본값으로 쓰고, 실제로는 은행이 내부 가이드라인상
- * 더 낮게(예: 70%) 적용할 수 있다는 점을 결과 화면에 안내 문구로 명시함.
+ * 2026-12-16 재검증. 이전 버전은 "은행업감독규정 별표6 조문 원문(법제처 Open API 2026-11-22
+ * 조회)에는 지역 구분이 없다"는 이유로 규제지역/비규제지역 동일하게 80%를 적용했으나, 이번에
+ * 다시 찾아보니 그 판단을 뒤집을 공식 근거가 충분함:
+ *  - 금융위원회 2025-06-27 "가계부채 관리 강화 방안": 수도권·규제지역 생애최초 LTV를
+ *    80%→70%로 인하(6개월 내 전입의무 부과), 디딤돌·보금자리론 등 정책대출도 동일 적용.
+ *  - 2025-10-15 대책으로 일반 무주택자 규제지역 LTV가 70%→40%로 더 낮아졌을 때, 국토부·금융위가
+ *    2025-10-17 공식 해명에서 "생애최초는 70% 그대로 유지"라고 재확인(일반 차주와 다르게
+ *    예외 취급한다는 점을 정부가 직접 밝힘). 즉 규제지역 생애최초는 70%가 계속 현재 기준.
+ *  - 비규제지역은 위 대책들이 손대지 않아 조문 원문 그대로 80%가 맞음.
+ * 별표6 조문 자체가 문언상 지역 구분 없이 "80% 이내"라고 되어 있는 것은, 일반 LTV 규제와
+ * 마찬가지로 금융위 대책·행정지도가 별표6 조문을 직접 고치지 않고 그 위에 지역별 상한을
+ * 추가로 얹는 방식(스트레스DSR 가산금리와 동일한 구조)이라서 그런 것으로 판단함. 따라서
+ * "조문 원문 우선" 원칙은 유지하되, 조문이 다루지 않는 지역별 차등은 대책·행정지도를 반영해야
+ * 한다는 쪽으로 정정.
  */
 /**
  * 생애최초 특례(LTV+취득세) 조문을 법제처 Open API로 직접 조회해 확인한 날짜. 조문 자체는
@@ -203,14 +207,21 @@ export function getLtvPercent(housingStatus: HousingStatusLike, regulated: boole
  * 날짜를 한 곳만 고치면 전체 화면에 일관되게 반영되게 함.
  */
 export const FIRST_TIME_BUYER_RULES_CONFIRMED_DATE = "2026-11-22";
+export const FIRST_TIME_BUYER_LTV_REGION_SPLIT_CONFIRMED_DATE = "2026-12-16";
 
-export const FIRST_TIME_BUYER_LTV_PERCENT = 0.8;
+export const FIRST_TIME_BUYER_LTV_PERCENT_REGULATED = 0.7;
+export const FIRST_TIME_BUYER_LTV_PERCENT_NON_REGULATED = 0.8;
 export const FIRST_TIME_BUYER_LOAN_CAP_WON = 600_000_000; // 6억원
+export function getFirstTimeBuyerLtvPercent(regulated: boolean): number {
+  return regulated ? FIRST_TIME_BUYER_LTV_PERCENT_REGULATED : FIRST_TIME_BUYER_LTV_PERCENT_NON_REGULATED;
+}
 export const FIRST_TIME_BUYER_LTV_SOURCE =
-  `은행업감독규정 별표6 제2장 2호바목(2) (법제처 Open API ${FIRST_TIME_BUYER_RULES_CONFIRMED_DATE} 조회, 2026-09-29 개정본)`;
+  `은행업감독규정 별표6 제2장 2호바목(2)(법제처 Open API ${FIRST_TIME_BUYER_RULES_CONFIRMED_DATE} 조회, 2026-09-29 ` +
+  `개정본) 기준 80% + 금융위원회 2025-06-27 가계부채 관리 강화 방안·2025-10-17 공식 해명(${FIRST_TIME_BUYER_LTV_REGION_SPLIT_CONFIRMED_DATE} ` +
+  "재검증)에 따른 수도권·규제지역 70% 하향 적용";
 export const FIRST_TIME_BUYER_LTV_CAVEAT =
-  "일부 은행은 수도권·규제지역에서 2025-06-27 금융위 가계부채 관리방안 등을 근거로 이보다 낮은 " +
-  "비율(예: 70%)을 적용할 수 있어요. 실제 적용 비율은 대출받을 은행에서 꼭 확인해주세요.";
+  "실제 적용 비율은 은행·정책대출 상품마다 다를 수 있어요. 디딤돌대출 등은 규제지역에서도 " +
+  "70%를 그대로 유지하지만, 일부 상품은 더 낮게 적용될 수 있으니 대출받을 은행에서 꼭 확인해주세요.";
 
 /**
  * 출처: 은행업감독규정 별표6 제4장 4호가목 — "은행은 총대출액이 1억원을 초과하는 차주에 대해
@@ -263,12 +274,69 @@ export function getRegionCapWon(regionCode: string, estimatedPriceWon: number): 
 }
 
 /**
+ * 방공제(소액임차인 최우선변제금 차감): 은행이 주담대 LTV 한도를 잡을 때, 나중에 소액임차인이
+ * 생겨 선순위로 최우선변제를 받아갈 수 있는 금액만큼을 담보가치에서 미리 빼고 대출해주는 관행.
+ * 모기지신용보험(MCI)·모기지신용보증(MCG)에 가입하면 은행이 이 리스크를 보증기관에 넘기므로
+ * 차감하지 않음.
+ *
+ * 금액 출처: 주택임대차보호법 시행령 제10조(최우선변제를 받을 보증금 중 일정액의 범위) —
+ * 2023-02-21 개정 이후 현재까지 적용 중인 구간(2026-12-16 재확인 시점까지 추가 개정 확인 안 됨):
+ *  - 서울특별시: 5,500만원
+ *  - 「수도권정비계획법」과밀억제권역(서울 제외)·세종특별자치시·용인시·화성시·김포시: 4,800만원
+ *  - 광역시(과밀억제권역 포함 지역·군 지역 제외)·안산시·광주시·파주시·이천시·평택시: 2,800만원
+ *  - 그 밖의 지역: 2,500만원
+ *
+ * 이 앱의 REGIONS 목록은 시/군/구 단위까지만 과밀억제권역 여부를 세분화하지 않으므로, 아래
+ * 매핑은 근사치입니다 — 특히 "그 외 경기도 지역"(고양·부천·군포·시흥·의정부 등 과밀억제권역과
+ * 이천·평택 등 비과밀억제권역이 섞여 있음)과 인천은 안전한 방향(한도를 낮게, 즉 방공제를 더 많이
+ * 떼는 방향)으로 과밀억제권역 구간(4,800만원)을 기본값으로 둡니다.
+ */
+export const BANGONGJE_SOURCE = "주택임대차보호법 시행령 제10조 (2023-02-21 개정 구간, 2026-12-16 재확인)";
+
+const BANGONGJE_SEOUL_WON = 55_000_000;
+const BANGONGJE_OVERCONCENTRATED_WON = 48_000_000;
+const BANGONGJE_METRO_CITY_WON = 28_000_000;
+const BANGONGJE_OTHER_WON = 25_000_000;
+
+const BANGONGJE_OVERCONCENTRATED_REGION_CODES = new Set([
+  "gyeonggi-gwacheon",
+  "gyeonggi-gwangmyeong",
+  "gyeonggi-seongnam-bundang",
+  "gyeonggi-seongnam-sujeong",
+  "gyeonggi-seongnam-jungwon",
+  "gyeonggi-suwon-yeongtong",
+  "gyeonggi-suwon-jangan",
+  "gyeonggi-suwon-paldal",
+  "gyeonggi-anyang-dongan",
+  "gyeonggi-yongin-suji",
+  "gyeonggi-yongin-giheung",
+  "gyeonggi-uiwang",
+  "gyeonggi-hanam",
+  "gyeonggi-hwaseong-dongtan",
+  "gyeonggi-guri",
+  "gyeonggi-other", // 근사치: 과밀억제권역 쪽이 더 많이 섞여 있어 안전한 방향으로 선택
+  "incheon",
+  "sejong",
+]);
+
+const BANGONGJE_METRO_CITY_REGION_CODES = new Set(["busan", "daegu", "gwangju", "daejeon", "ulsan"]);
+
+export function getBangongjeWon(regionCode: string): number {
+  const region = getRegion(regionCode);
+  if (region.provinceCode === "seoul") return BANGONGJE_SEOUL_WON;
+  if (BANGONGJE_OVERCONCENTRATED_REGION_CODES.has(regionCode)) return BANGONGJE_OVERCONCENTRATED_WON;
+  if (BANGONGJE_METRO_CITY_REGION_CODES.has(regionCode)) return BANGONGJE_METRO_CITY_WON;
+  return BANGONGJE_OTHER_WON;
+}
+
+/**
  * 출처: 지방세법 제11조(부동산 취득의 세율), 제13조의2(법인의 주택 취득 등 중과), 제6조제19호(중과기준세율 정의)
  * 법제처 Open API(law.go.kr/DRF)로 2026-11-19 직접 조회해 확인한 현행 조문 기준입니다.
  * 조문시행일자: 2026-01-01
  */
 export const ACQUISITION_TAX_SOURCE =
-  "지방세법 제11조·제13조의2 (법제처 국가법령정보 Open API 확인, 조문시행일자 2026-01-01)";
+  "지방세법 제11조·제13조의2 (법제처 국가법령정보 Open API 확인, 조문시행일자 2026-01-01) + " +
+  "제151조 지방교육세(2026-12-16 추가 반영, 농어촌특별세는 전용면적 미반영으로 제외)";
 
 // 중과기준세율(지방세법 제6조제19호): 1천분의 20 = 2%
 const HEAVY_TAX_BASE_RATE = 0.02;
@@ -307,6 +375,29 @@ export function getAcquisitionTaxRate(
   if (housingStatus === "multiple") return regulated ? MULTI_HOUSE_REGULATED_RATE : MULTI_HOUSE_NON_REGULATED_RATE;
   return getBaseAcquisitionTaxRate(priceWon);
 }
+
+/**
+ * 출처: 지방세법 제151조(지방교육세 과세표준과 세율) 제1항제1호 — 법제처 Open API로 재확인하지
+ * 않고, 공개된 여러 세무·부동산 자료(과세관청 안내자료·법령 해설 위키 등)가 일관되게 제시하는
+ * 산출 결과값으로 반영함(2026-12-16). 공식 조문 원문(law.go.kr 제151조)은 아직 직접 열어보지
+ * 못했으므로, 다음에 다시 점검할 때는 법제처 Open API로 제151조 원문부터 확인할 것.
+ *  - 일반 유상취득 주택(취득세 1~3% 구간): 지방교육세 = 취득세율 × 10% (예: 1%→0.1%, 3%→0.3%)
+ *  - 다주택자 중과(취득세 8%/12% 구간): 지방교육세는 "표준세율(4%) − 중과기준세율(2%)"를
+ *    기준으로 산출돼 중과 배수와 무관하게 8%/12% 두 구간 모두 동일하게 0.4%.
+ * 농어촌특별세(전용 85㎡ 초과 주택에 추가 부과, 일반 0.2%/다주택 중과 0.6~1.0%)는 이 앱이
+ * 전용면적을 입력받지 않아 금액에 반영하지 않음 — 결과 화면에 안내 문구로만 고지.
+ */
+const GENERAL_LOCAL_EDU_TAX_MULTIPLIER = 0.1; // 일반 1~3% 구간: 취득세율의 10%
+const MULTI_HOUSE_LOCAL_EDU_TAX_RATE = 0.004; // 다주택 중과(8%/12%) 구간: 고정 0.4%
+
+export function getLocalEduTaxRate(housingStatus: HousingStatusLike, priceWon: number): number {
+  if (housingStatus === "multiple") return MULTI_HOUSE_LOCAL_EDU_TAX_RATE;
+  return getBaseAcquisitionTaxRate(priceWon) * GENERAL_LOCAL_EDU_TAX_MULTIPLIER;
+}
+
+export const LOCAL_EDU_TAX_CAVEAT =
+  "전용면적 85㎡ 초과 주택은 농어촌특별세가 추가로 붙어요(일반 0.2%, 다주택 중과 0.6~1.0%). " +
+  "이 계산에는 전용면적을 반영하지 않아 포함되지 않았어요.";
 
 /**
  * 출처: 지방세특례제한법 제36조의3(생애최초 주택 구입에 대한 취득세 감면) — 법제처 Open API로

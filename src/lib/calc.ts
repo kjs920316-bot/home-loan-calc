@@ -7,10 +7,12 @@ import {
   ESTIMATED_MOVING_COST_WON,
   FIRST_TIME_BUYER_LOAN_CAP_WON,
   getAcquisitionTaxRate,
+  getBangongjeWon,
   getBrokerageFeeWon,
   getFirstTimeBuyerTaxReliefWon,
   getJeonseGuaranteeLimitWon,
   getJeonseMaxDepositWon,
+  getLocalEduTaxRate,
   getLtvPercent,
   getRegion,
   getRegionCapWon,
@@ -43,9 +45,11 @@ function computeLoanAtPrice(
   ltvPercent: number,
   dsrLimitWon: number,
   regionCode: string,
-  firstTimeBuyer: boolean
+  firstTimeBuyer: boolean,
+  mciMcgAvailable: boolean
 ): LoanAtPrice {
-  const ltvLoanWon = Math.max(0, priceWon * ltvPercent);
+  const bangongjeWon = mciMcgAvailable ? 0 : getBangongjeWon(regionCode);
+  const ltvLoanWon = Math.max(0, priceWon * ltvPercent - bangongjeWon);
   const regionCapWon = getRegionCapWon(regionCode, priceWon);
   const firstTimeBuyerCapWon = firstTimeBuyer ? FIRST_TIME_BUYER_LOAN_CAP_WON : null;
 
@@ -77,10 +81,15 @@ function computeCostsAtPrice(
   firstTimeBuyer: boolean
 ): PriceCosts {
   const baseAcquisitionTaxWon = priceWon * getAcquisitionTaxRate(housingStatus, priceWon, regulated);
-  const firstTimeBuyerTaxReliefWon = firstTimeBuyer
-    ? getFirstTimeBuyerTaxReliefWon(priceWon, baseAcquisitionTaxWon)
-    : 0;
-  const acquisitionTaxWon = Math.max(0, baseAcquisitionTaxWon - firstTimeBuyerTaxReliefWon);
+  const baseLocalEduTaxWon = priceWon * getLocalEduTaxRate(housingStatus, priceWon);
+  const baseTaxReliefWon = firstTimeBuyer ? getFirstTimeBuyerTaxReliefWon(priceWon, baseAcquisitionTaxWon) : 0;
+  // 지방세법 제151조: 취득세가 감면되면 지방교육세도 "같은 감면율"로 줄어듦 — 생애최초 감면이
+  // 취득세 본세에서 차지하는 비율만큼 지방교육세도 비례해서 깎는다.
+  const reliefRatio = baseAcquisitionTaxWon > 0 ? baseTaxReliefWon / baseAcquisitionTaxWon : 0;
+  const localEduTaxReliefWon = baseLocalEduTaxWon * reliefRatio;
+  const firstTimeBuyerTaxReliefWon = baseTaxReliefWon + localEduTaxReliefWon;
+  const acquisitionTaxWon =
+    Math.max(0, baseAcquisitionTaxWon - baseTaxReliefWon) + Math.max(0, baseLocalEduTaxWon - localEduTaxReliefWon);
   const brokerageFeeWon = getBrokerageFeeWon(priceWon);
   const movingCostWon = ESTIMATED_MOVING_COST_WON;
   const miscCostWon = ESTIMATED_MISC_COST_WON;
@@ -102,10 +111,11 @@ function requiredEquityAtPrice(
   ltvPercent: number,
   dsrLimitWon: number,
   regionCode: string,
-  firstTimeBuyer: boolean
+  firstTimeBuyer: boolean,
+  mciMcgAvailable: boolean
 ): number {
   const costs = computeCostsAtPrice(priceWon, housingStatus, regulated, firstTimeBuyer);
-  const { loanWon } = computeLoanAtPrice(priceWon, ltvPercent, dsrLimitWon, regionCode, firstTimeBuyer);
+  const { loanWon } = computeLoanAtPrice(priceWon, ltvPercent, dsrLimitWon, regionCode, firstTimeBuyer, mciMcgAvailable);
   return Math.max(0, costs.totalCashNeededWon - loanWon);
 }
 
@@ -123,13 +133,14 @@ function findMaxAffordablePrice(
   ltvPercent: number,
   dsrLimitWon: number,
   regionCode: string,
-  firstTimeBuyer: boolean
+  firstTimeBuyer: boolean,
+  mciMcgAvailable: boolean
 ): number {
   if (assetsWon <= 0) return 0;
 
   let hi = 1_000_000_000; // 10억부터 시작해서 필요하면 두 배씩 넓힘
   while (
-    requiredEquityAtPrice(hi, housingStatus, regulated, ltvPercent, dsrLimitWon, regionCode, firstTimeBuyer) <
+    requiredEquityAtPrice(hi, housingStatus, regulated, ltvPercent, dsrLimitWon, regionCode, firstTimeBuyer, mciMcgAvailable) <
       assetsWon &&
     hi < 100_000_000_000
   ) {
@@ -139,7 +150,10 @@ function findMaxAffordablePrice(
   let lo = 0;
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
-    if (requiredEquityAtPrice(mid, housingStatus, regulated, ltvPercent, dsrLimitWon, regionCode, firstTimeBuyer) <= assetsWon) {
+    if (
+      requiredEquityAtPrice(mid, housingStatus, regulated, ltvPercent, dsrLimitWon, regionCode, firstTimeBuyer, mciMcgAvailable) <=
+      assetsWon
+    ) {
       lo = mid;
     } else {
       hi = mid;
@@ -184,9 +198,17 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
     ltvPercent,
     dsrLimitWon,
     answers.regionCode,
-    firstTimeBuyer
+    firstTimeBuyer,
+    answers.mciMcgAvailable
   );
-  const loanAtMaxPrice = computeLoanAtPrice(maxAffordablePrice, ltvPercent, dsrLimitWon, answers.regionCode, firstTimeBuyer);
+  const loanAtMaxPrice = computeLoanAtPrice(
+    maxAffordablePrice,
+    ltvPercent,
+    dsrLimitWon,
+    answers.regionCode,
+    firstTimeBuyer,
+    answers.mciMcgAvailable
+  );
 
   const breakdown: LimitBreakdown = {
     ltvLimitWon: loanAtMaxPrice.ltvLoanWon,
@@ -200,6 +222,7 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
   const rateContext: RateContext = {
     ltvPercent,
     regionRegulated: region.regulated,
+    firstTimeBuyer,
     baseRatePercent: rate,
     stressAddonPercent: getStressDsrAddonPercent(region.regulated),
     stressRatePercent: stressRate,
@@ -215,7 +238,7 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
   const isJeonse = answers.targetProperty?.transactionType === "jeonse";
   const targetPurchaseResult = isJeonse
     ? null
-    : evaluateTargetProperty(answers, region, ltvPercent, dsrLimitWon, assetsWon, firstTimeBuyer);
+    : evaluateTargetProperty(answers, region, ltvPercent, dsrLimitWon, assetsWon, firstTimeBuyer, answers.mciMcgAvailable);
   const targetJeonseResult = isJeonse ? evaluateTargetJeonse(answers, region, assetsWon) : null;
 
   return {
@@ -243,7 +266,8 @@ function evaluateTargetProperty(
   ltvPercent: number,
   dsrLimitWon: number,
   assetsWon: number,
-  firstTimeBuyer: boolean
+  firstTimeBuyer: boolean,
+  mciMcgAvailable: boolean
 ): TargetPropertyResult | null {
   const target = answers.targetProperty;
   if (!target || !target.hasTarget || !(target.priceWon > 0)) return null;
@@ -259,7 +283,7 @@ function evaluateTargetProperty(
     // 갭투자: 은행 대출 없이 세입자의 전세보증금으로 자금을 충당합니다.
     jeonseDepositWon = Math.max(0, target.expectedJeonseDepositWon || 0);
   } else {
-    const loanAtPrice = computeLoanAtPrice(priceWon, ltvPercent, dsrLimitWon, answers.regionCode, firstTimeBuyer);
+    const loanAtPrice = computeLoanAtPrice(priceWon, ltvPercent, dsrLimitWon, answers.regionCode, firstTimeBuyer, mciMcgAvailable);
     loanWon = loanAtPrice.loanWon;
     limitBreakdown = {
       ltvLimitWon: loanAtPrice.ltvLoanWon,

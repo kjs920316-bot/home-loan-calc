@@ -2,16 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { registerBackHandler } from "@/lib/hardwareBack";
+import { logAnalyticsEvent } from "@/lib/analytics";
 import { Answers, HousingStatus } from "@/lib/types";
 import {
+  BANGONGJE_SOURCE,
   DEFAULT_INTEREST_RATE_PERCENT,
   FIRST_TIME_BUYER_HINT_CAVEAT,
   FIRST_TIME_BUYER_LOAN_CAP_WON,
-  FIRST_TIME_BUYER_LTV_PERCENT,
+  FIRST_TIME_BUYER_LTV_PERCENT_NON_REGULATED,
+  FIRST_TIME_BUYER_LTV_PERCENT_REGULATED,
   FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON,
   PROVINCES,
   REGIONS,
   REGULATED_AREA_EXPLANATION,
+  getBangongjeWon,
   getRegion,
   getRegionsByProvince,
   getStressDsrAddonPercent,
@@ -26,6 +30,7 @@ const TOTAL_STEPS = 9;
 const DEFAULT_ANSWERS: Answers = {
   housingStatus: "none",
   firstTimeBuyer: false,
+  mciMcgAvailable: false,
   regionCode: REGIONS[0].code,
   assetsWon: 0,
   annualGrossIncomeWon: 0,
@@ -191,6 +196,21 @@ export default function QuestionFlow() {
     });
   }, [step]);
 
+  useEffect(() => {
+    if (step === TOTAL_STEPS) {
+      const result = calculate(answers);
+      logAnalyticsEvent("result_view", {
+        blocked: result.blocked ? 1 : 0,
+        has_target: answers.targetProperty.hasTarget ? 1 : 0,
+        target_feasible:
+          !result.blocked && result.targetPurchaseResult ? (result.targetPurchaseResult.feasible ? 1 : 0) : -1,
+      });
+    } else {
+      logAnalyticsEvent("question_step_view", { step: step + 1, total_steps: TOTAL_STEPS });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
   if (step === TOTAL_STEPS) {
     const result = calculate(answers);
     return (
@@ -254,7 +274,8 @@ export default function QuestionFlow() {
                 </OptionButton>
               </div>
               <p className="text-xs text-slate-400">
-                생애최초면 LTV {Math.round(FIRST_TIME_BUYER_LTV_PERCENT * 100)}%(대출 최대{" "}
+                생애최초면 LTV 규제지역 {Math.round(FIRST_TIME_BUYER_LTV_PERCENT_REGULATED * 100)}% / 비규제지역{" "}
+                {Math.round(FIRST_TIME_BUYER_LTV_PERCENT_NON_REGULATED * 100)}%(대출 최대{" "}
                 {formatKoreanWon(FIRST_TIME_BUYER_LOAN_CAP_WON)}), 취득세 최대{" "}
                 {formatKoreanWon(FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON)}까지 감면받을 수 있어요.{" "}
                 {FIRST_TIME_BUYER_HINT_CAVEAT}
@@ -271,6 +292,32 @@ export default function QuestionFlow() {
             regionCode={answers.regionCode}
             onChange={(code) => setAnswers({ ...answers, regionCode: code })}
           />
+
+          <div className="space-y-2 border-t border-slate-200 pt-3">
+            <p className="text-sm text-slate-600">
+              모기지신용보험(MCI)·모기지신용보증(MCG)에 가입할 수 있나요?
+            </p>
+            <div className="flex gap-2">
+              <OptionButton
+                selected={!answers.mciMcgAvailable}
+                onClick={() => setAnswers({ ...answers, mciMcgAvailable: false })}
+              >
+                아니요/잘 모름
+              </OptionButton>
+              <OptionButton
+                selected={answers.mciMcgAvailable}
+                onClick={() => setAnswers({ ...answers, mciMcgAvailable: true })}
+              >
+                네, 가입 가능해요
+              </OptionButton>
+            </div>
+            <p className="text-xs text-slate-400">
+              가입하지 않으면(또는 모르면) 은행이 대출 한도에서 &quot;방공제&quot;(소액임차인
+              최우선변제금, {formatKoreanWon(getBangongjeWon(answers.regionCode))})를 미리 빼고
+              계산해요. MCI·MCG에 가입하면 이 차감이 빠져요 — 가입 가능 여부는 은행·상품마다
+              다르니 대출받을 은행에서 확인해주세요. ({BANGONGJE_SOURCE})
+            </p>
+          </div>
         </StepShell>
       );
 
