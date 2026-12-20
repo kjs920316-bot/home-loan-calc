@@ -1,0 +1,202 @@
+import { formatEokwon } from "@/lib/money";
+import type { FundingAtPrice } from "@/lib/premium/funding";
+import type { FundingOverview, PremiumReport, ReportComplex } from "@/lib/premium/reportTypes";
+
+const SAMPLE_NOTE_LABEL: Record<ReportComplex["priceTrend"]["sampleNote"], string> = {
+  own: "",
+  blendedWithSigungu: " · 표본 적어 시군구 값과 혼합",
+  sigunguFallback: " · 표본 부족, 시군구 값",
+};
+
+function eok(won: number): string {
+  return formatEokwon(won, 2);
+}
+
+function signedPercent(p: number): string {
+  return `${p > 0 ? "+" : ""}${p.toFixed(1)}%`;
+}
+
+/** 집값 + 부대비용 = 주담대 + 보유현금 + 부족분 을 한 표로 */
+function FundingTable({ f }: { f: FundingAtPrice }) {
+  const ok = f.shortfallWon <= 0;
+  return (
+    <table className="mt-2 w-full text-sm">
+      <tbody className="divide-y divide-slate-100">
+        <tr>
+          <td className="py-1.5 text-slate-500">집값 + 부대비용</td>
+          <td className="py-1.5 text-right font-semibold text-slate-800">
+            {eok(f.totalNeededWon)}
+            <span className="ml-1 text-xs font-normal text-slate-400">(부대비용 {eok(f.extraCostsWon)})</span>
+          </td>
+        </tr>
+        <tr>
+          <td className="py-1.5 text-slate-500">주담대</td>
+          <td className="py-1.5 text-right font-semibold text-slate-800">− {eok(f.mortgageWon)}</td>
+        </tr>
+        <tr>
+          <td className="py-1.5 text-slate-500">보유현금</td>
+          <td className="py-1.5 text-right font-semibold text-slate-800">− {eok(f.cashUsedWon)}</td>
+        </tr>
+        <tr>
+          <td className={`py-1.5 font-semibold ${ok ? "text-emerald-700" : "text-amber-700"}`}>
+            {ok ? "현금+주담대로 충분" : "부족분"}
+          </td>
+          <td className={`py-1.5 text-right text-base font-bold ${ok ? "text-emerald-700" : "text-amber-700"}`}>
+            {ok ? "0" : eok(f.shortfallWon)}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function OverviewCard({ o, maxPriceWon }: { o: FundingOverview; maxPriceWon: number }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex items-baseline justify-between">
+        <span className="text-sm font-semibold text-slate-700">{o.regionLabel}</span>
+        <span className="text-xs text-slate-400">{eok(maxPriceWon)} 집 기준</span>
+      </div>
+      <FundingTable f={o.atMaxPrice} />
+      <div className="mt-2 text-xs text-slate-500">{o.explanation}</div>
+    </div>
+  );
+}
+
+type Row = { label: string; value: React.ReactNode; sub?: React.ReactNode };
+
+function MetricRows({ rows }: { rows: Row[] }) {
+  return (
+    <dl className="mt-3 divide-y divide-slate-100 text-sm">
+      {rows.map((r) => (
+        <div key={r.label} className="flex items-start justify-between gap-3 py-2">
+          <dt className="shrink-0 text-slate-500">{r.label}</dt>
+          <dd className="text-right">
+            <div className="font-semibold text-slate-800">{r.value}</div>
+            {r.sub && <div className="text-xs text-slate-400">{r.sub}</div>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
+  const rows: Row[] = [];
+  if (c.commute) {
+    rows.push({
+      label: "통근",
+      value: `${c.commute.minutes}분`,
+      sub: `${c.commute.destinationLabel}까지 대중교통 · 환승 ${c.commute.transfers}회`,
+    });
+  }
+  rows.push({
+    label: "학원",
+    value: `${c.academy.count.toLocaleString("ko-KR")}개`,
+    sub: `입시·보습 · 서울경기 동 중 상위 ${c.academy.topPercent}%`,
+  });
+  if (c.turnover) {
+    rows.push({
+      label: "손바뀜",
+      value: `연 ${c.turnover.annualRatePercent.toFixed(1)}%`,
+      sub: `거래건수÷세대수 · 후보 중 상위 ${c.turnover.topPercentAmongCandidates}%`,
+    });
+  }
+  rows.push({
+    label: "가격흐름",
+    value: signedPercent(c.priceTrend.changePercent),
+    sub: `최근6개월 vs 직전6개월 · 비교 ${c.priceTrend.validCells}칸${SAMPLE_NOTE_LABEL[c.priceTrend.sampleNote]} · 예측 아님`,
+  });
+
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="text-xs text-slate-400">{c.dongLabel}</div>
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-base font-bold text-[#10182c]">{c.name}</h3>
+        <span className="shrink-0 text-base font-bold text-blue-700">{eok(c.price.medianWon)}</span>
+      </div>
+      <div className="mt-0.5 flex justify-between text-xs text-slate-500">
+        <span>
+          {c.households.toLocaleString("ko-KR")}세대 · {c.buildYear}년({baseYear - c.buildYear}년차) · 전용{" "}
+          {c.exclusiveAreaM2}㎡
+        </span>
+        <span>
+          최근 {c.price.periodMonths}개월 중앙값 · {c.price.dealCount}건
+        </span>
+      </div>
+      <p className="mt-2 text-sm text-slate-700">{c.summary}</p>
+
+      <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2">
+        <div className="text-xs font-semibold text-slate-600">자금 계산표</div>
+        <FundingTable f={c.funding} />
+      </div>
+
+      <MetricRows rows={rows} />
+      <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        ⚠ {c.weaknesses.length > 0 ? c.weaknesses.join(" · ") : "숫자상 두드러진 약점 없음"}
+      </div>
+    </article>
+  );
+}
+
+export default function PremiumReportView({ report }: { report: PremiumReport }) {
+  const baseYear = new Date(report.generatedAt).getFullYear();
+  return (
+    <div className="space-y-6">
+      <section>
+        <div className="text-xs text-slate-400">{report.inputSummary}</div>
+        {report.priorityLabels.length > 0 && (
+          <div className="mt-1 text-xs text-slate-500">우선순위: {report.priorityLabels.join(" > ")}</div>
+        )}
+        <h2 className="mt-3 mb-1 text-sm font-semibold text-slate-700">
+          희망 가격대 {eok(report.desiredPriceMinWon)} ~ {eok(report.desiredPriceMaxWon)} 자금 사정
+        </h2>
+        <p className="mb-2 text-xs text-slate-400">
+          같은 가격이어도 규제지역 여부에 따라 대출이 달라요. 부족분은 신용대출·퇴직금 등으로 채워야 하는
+          돈이에요.
+        </p>
+        <div className="space-y-2">
+          {report.fundingOverviews.map((o) => (
+            <OverviewCard key={o.regionLabel} o={o} maxPriceWon={report.desiredPriceMaxWon} />
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-2 text-sm font-semibold text-slate-700">이렇게 걸렀어요</h2>
+        <ol className="flex flex-wrap items-center gap-1 text-xs text-slate-600">
+          {report.funnel.map((f, i) => (
+            <li key={f.label} className="flex items-center gap-1">
+              {i > 0 && <span className="text-slate-300">→</span>}
+              <span className="rounded-full bg-slate-100 px-2 py-1">
+                {f.label} <b>{f.count.toLocaleString("ko-KR")}</b>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-sm font-semibold text-slate-700">조건에 맞는 단지 (순위 없음)</h2>
+        <p className="mb-2 text-xs text-slate-400">
+          점수 차가 작아 1·2위를 가르는 건 의미가 없어서, 조건을 통과한 상위 그룹으로 묶어 보여드려요.
+        </p>
+        <div className="space-y-3">
+          {report.complexes.map((c) => (
+            <ComplexCard key={c.name} c={c} baseYear={baseYear} />
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">
+        <h2 className="mb-1 font-semibold text-slate-600">꼭 읽어주세요</h2>
+        <ul className="list-disc space-y-1 pl-4">
+          {report.caveats.map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ul>
+        <div className="mt-3 text-slate-400">출처: {report.sources.join(" · ")}</div>
+      </section>
+    </div>
+  );
+}

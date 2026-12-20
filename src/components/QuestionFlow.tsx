@@ -12,18 +12,17 @@ import {
   FIRST_TIME_BUYER_LTV_PERCENT_NON_REGULATED,
   FIRST_TIME_BUYER_LTV_PERCENT_REGULATED,
   FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON,
-  PROVINCES,
   REGIONS,
-  REGULATED_AREA_EXPLANATION,
   getBangongjeWon,
-  getRegion,
-  getRegionsByProvince,
   getStressDsrAddonPercent,
 } from "@/lib/regulations";
 import { calculate } from "@/lib/calc";
 import { formatKoreanWon } from "@/lib/money";
 import ResultView from "./ResultView";
 import MoneyInput from "./MoneyInput";
+import StepShell from "./ui/StepShell";
+import OptionButton from "./ui/OptionButton";
+import RegionPicker from "./ui/RegionPicker";
 
 const TOTAL_STEPS = 9;
 
@@ -46,140 +45,6 @@ const DEFAULT_ANSWERS: Answers = {
     expectedJeonseDepositWon: 0,
   },
 };
-
-function StepShell({
-  step,
-  title,
-  children,
-  onBack,
-  onNext,
-  nextDisabled,
-  nextLabel,
-}: {
-  step: number;
-  title: string;
-  children: React.ReactNode;
-  onBack?: () => void;
-  onNext: () => void;
-  nextDisabled?: boolean;
-  nextLabel?: string;
-}) {
-  return (
-    <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="text-xs font-medium text-blue-500">
-        {step} / {TOTAL_STEPS}
-      </div>
-      <h2 className="text-lg font-semibold text-[#10182c]">{title}</h2>
-      {children}
-      <div className="flex gap-2 pt-2">
-        {onBack && (
-          <button
-            onClick={onBack}
-            className="rounded-lg border border-slate-400 bg-slate-50 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-          >
-            이전
-          </button>
-        )}
-        <button
-          onClick={onNext}
-          disabled={nextDisabled}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-30 disabled:hover:bg-blue-600"
-        >
-          {nextLabel ?? "다음"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function OptionButton({
-  selected,
-  onClick,
-  children,
-}: {
-  selected: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`w-full min-w-0 rounded-lg border px-4 py-3 text-left text-sm transition ${
-        selected
-          ? "border-blue-500 bg-blue-50 font-medium text-blue-700 ring-1 ring-blue-500"
-          : "border-slate-200 text-slate-700 hover:border-blue-300 hover:bg-blue-50/40"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function RegionPicker({ regionCode, onChange }: { regionCode: string; onChange: (code: string) => void }) {
-  const currentRegion = getRegion(regionCode);
-  const [provinceCode, setProvinceCode] = useState(currentRegion.provinceCode);
-  const districts = getRegionsByProvince(provinceCode);
-
-  return (
-    <div className="space-y-3">
-      <label className="block text-sm text-slate-600">
-        시/도
-        <select
-          value={provinceCode}
-          onChange={(e) => {
-            const nextProvinceCode = e.target.value;
-            setProvinceCode(nextProvinceCode);
-            const firstDistrict = getRegionsByProvince(nextProvinceCode)[0];
-            if (firstDistrict) onChange(firstDistrict.code);
-          }}
-          className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-        >
-          {PROVINCES.map((p) => (
-            <option key={p.code} value={p.code}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      {districts.length > 1 && (
-        <label className="block text-sm text-slate-600">
-          시/군/구
-          <select
-            value={regionCode}
-            onChange={(e) => onChange(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-          >
-            {districts.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      <p className={`text-sm font-semibold ${currentRegion.regulated ? "text-red-600" : "text-blue-600"}`}>
-        {currentRegion.name} — {currentRegion.regulated ? "규제지역" : "비규제지역"}
-      </p>
-
-      <details className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
-        <summary className="cursor-pointer select-none text-slate-600">규제지역이면 뭐가 달라지나요?</summary>
-        <ul className="mt-2 list-disc space-y-1 pl-4">
-          {REGULATED_AREA_EXPLANATION.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      </details>
-
-      <p className="text-xs text-slate-400">
-        동 단위까지는 공식 데이터를 구조화된 형태로 찾지 못해서 시/군/구 단위까지만 제공해요.
-        서울 25개구 전역과 경기도 일부 지역(목록에 있는 곳)만 규제지역이고, 나머지는 비규제로
-        처리해요.
-      </p>
-    </div>
-  );
-}
 
 export default function QuestionFlow() {
   const [step, setStep] = useState(0);
@@ -229,7 +94,7 @@ export default function QuestionFlow() {
   switch (step) {
     case 0:
       return (
-        <StepShell key={step} step={1} title="현재 주택 보유 현황은?" onNext={next}>
+        <StepShell key={step} step={1} totalSteps={TOTAL_STEPS} title="현재 주택 보유 현황은?" onNext={next}>
           <div className="space-y-2">
             {(
               [
@@ -287,7 +152,7 @@ export default function QuestionFlow() {
 
     case 1:
       return (
-        <StepShell key={step} step={2} title="주택 거래 예정 지역은?" onBack={back} onNext={next}>
+        <StepShell key={step} step={2} totalSteps={TOTAL_STEPS} title="주택 거래 예정 지역은?" onBack={back} onNext={next}>
           <RegionPicker
             regionCode={answers.regionCode}
             onChange={(code) => setAnswers({ ...answers, regionCode: code })}
@@ -326,6 +191,7 @@ export default function QuestionFlow() {
         <StepShell
           key={step}
           step={3}
+          totalSteps={TOTAL_STEPS}
           title="현재 보유 자산(자기자본)은 얼마인가요?"
           onBack={back}
           onNext={next}
@@ -345,6 +211,7 @@ export default function QuestionFlow() {
         <StepShell
           key={step}
           step={4}
+          totalSteps={TOTAL_STEPS}
           title="세전 연소득은 얼마인가요?"
           onBack={back}
           onNext={next}
@@ -363,7 +230,7 @@ export default function QuestionFlow() {
 
     case 4:
       return (
-        <StepShell key={step} step={5} title="현재 기존 대출이 있나요?" onBack={back} onNext={next}>
+        <StepShell key={step} step={5} totalSteps={TOTAL_STEPS} title="현재 기존 대출이 있나요?" onBack={back} onNext={next}>
           <div className="space-y-2">
             <OptionButton
               selected={!answers.existingDebt.hasExistingDebt}
@@ -451,7 +318,7 @@ export default function QuestionFlow() {
 
     case 5:
       return (
-        <StepShell key={step} step={6} title="적용할 대출 금리는 몇 %인가요?" onBack={back} onNext={next}>
+        <StepShell key={step} step={6} totalSteps={TOTAL_STEPS} title="적용할 대출 금리는 몇 %인가요?" onBack={back} onNext={next}>
           <input
             type="number"
             min={0}
@@ -476,7 +343,7 @@ export default function QuestionFlow() {
 
     case 6:
       return (
-        <StepShell key={step} step={7} title="결혼하셨나요?" onBack={back} onNext={next}>
+        <StepShell key={step} step={7} totalSteps={TOTAL_STEPS} title="결혼하셨나요?" onBack={back} onNext={next}>
           <div className="space-y-2">
             <OptionButton
               selected={!answers.marriage.married}
@@ -539,6 +406,7 @@ export default function QuestionFlow() {
         <StepShell
           key={step}
           step={8}
+          totalSteps={TOTAL_STEPS}
           title="자녀가 있나요? (출산 예정 포함)"
           onBack={back}
           onNext={next}
@@ -597,6 +465,7 @@ export default function QuestionFlow() {
         <StepShell
           key={step}
           step={9}
+          totalSteps={TOTAL_STEPS}
           title="희망하는 매물이 있나요?"
           onBack={back}
           onNext={next}

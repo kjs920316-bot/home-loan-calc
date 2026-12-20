@@ -38,8 +38,18 @@ dev.log
 # vercel
 .vercel
 
+# firebase
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+/functions/node_modules
+/functions/lib
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
 
 .vercel
+
+# 외부 공유 금지 유료 자료(참고용) — 절대 커밋하지 않음
+/buyzip_*/

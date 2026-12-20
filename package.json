@@ -7,7 +7,21 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check-law": "tsx --env-file=.env.local scripts/check-law-updates.ts"
+    "check-law": "tsx --env-file=.env.local scripts/check-law-updates.ts",
+    "fetch-rtms-test": "tsx --env-file=.env.local scripts/fetch-rtms-test.ts",
+    "test-haversine": "tsx scripts/test-haversine.ts",
+    "test-rtms-aggregate": "tsx scripts/test-rtms-aggregate.ts",
+    "test-rtms-client": "tsx scripts/test-rtms-client.ts",
+    "test-match-complex": "tsx scripts/test-match-complex.ts",
+    "test-tm5179": "tsx scripts/test-tm5179.ts",
+    "test-premium-score": "tsx scripts/test-premium-score.ts",
+    "test-report-prompt": "tsx scripts/test-report-prompt.ts",
+    "test-juso-parser": "tsx scripts/test-juso-parser.ts",
+    "test-juso-region": "tsx scripts/test-juso-region.ts",
+    "test-academy-aggregate": "tsx scripts/test-academy-aggregate.ts",
+    "functions:build": "npm --prefix functions run build",
+    "functions:serve": "npm --prefix functions run serve",
+    "functions:deploy": "firebase deploy --only functions"
   },
   "dependencies": {
     "@capacitor-firebase/analytics": "^8.7.0",
@@ -17,7 +31,9 @@
     "@capacitor/core": "^8.6.2",
     "firebase": "^12.19.0",
     "html-to-image": "^1.11.13",
+    "iconv-lite": "^0.7.3",
     "next": "16.4.6",
+    "proj4": "^2.23.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
@@ -28,6 +44,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "firebase-tools": "^16.0.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5"

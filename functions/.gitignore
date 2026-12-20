@@ -1,0 +1,7 @@
+node_modules/
+lib/
+*.local
+.env.local
+
+# 루트 src/lib에서 빌드 시점에 복사되는 생성물 — 원본이 아니므로 커밋하지 않음(scripts/copy-shared-lib.mjs 참고)
+src/lib/
