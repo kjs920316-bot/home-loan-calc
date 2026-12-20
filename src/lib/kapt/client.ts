@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- data.go.kr 응답 JSON 구조가 API마다 달라 경계에서만 any로 받고 toKaptBasic에서 타입을 고정한다 */
 /**
  * K-apt(공동주택관리정보시스템) 단지 목록·기본정보 — data.go.kr 15057332 / 15058453.
  * 2026-12-20 실호출로 확인(실거래가와 같은 data.go.kr 인증키로 동작):

@@ -13,6 +13,15 @@ export const PRIORITY_TAGS: { id: PriorityTag; label: string; description: strin
  */
 export type HousingStatus = "none" | "one" | "multiple";
 
+export interface WorkplaceStation {
+  /** 예: "강남역 2호선" */
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+export const COMMUTE_LIMIT_CHOICES = [30, 45, 60, 75, 90];
+
 export type BuyerIntent = "liveIn" | "gapInvestment";
 
 export type IncomeType = "couple" | "singleIncome" | "solo";
@@ -23,21 +32,38 @@ export const INCOME_TYPE_LABEL: Record<IncomeType, string> = {
   solo: "솔로",
 };
 
-export type RoomStructure = "3bed2bath" | "3bed1bath" | "2bed1bath" | "any";
+/**
+ * 평형(전용면적 구간). 방·화장실 개수는 공식 대량 데이터(실거래가·K-apt·건축물대장)에 없어
+ * 묻지 않는다 — 사용자가 단지 평면도에서 직접 확인(사용자 결정 2026-12-20).
+ */
+export type AreaBand = "small" | "medium" | "large" | "any";
 
-export const ROOM_STRUCTURE_LABEL: Record<RoomStructure, string> = {
-  "3bed2bath": "방3 화장실2",
-  "3bed1bath": "방3 화장실1",
-  "2bed1bath": "방2 화장실1",
+export const AREA_BAND_LABEL: Record<AreaBand, string> = {
+  small: "전용 59㎡ 안팎 (20평대)",
+  medium: "전용 84㎡ 안팎 (30평대)",
+  large: "전용 85㎡ 초과 (40평대 이상)",
   any: "상관없음",
+};
+
+/** 전용면적(㎡) 구간. 실거래 전용면적에 그대로 있는 값이라 추정 오차 없음. 경계는 흔한 타입(49·59 / 74·84 / 101·114) 기준. */
+export const AREA_BAND_RANGE: Record<AreaBand, [number, number]> = {
+  small: [35, 65],
+  medium: [66, 86],
+  large: [87, 300],
+  any: [20, 300],
 };
 
 /** 유료 "부동산 매매진단 플러스" 기능의 입력값. 무료 계산기(Answers)와는 별개로, 기존 계산기 값을 캐리오버하지 않고 새로 입력받는다. */
 export interface PremiumAnswers {
   /** 1~2순위, 순서가 우선순위. 최대 2개. */
   priorityTags: PriorityTag[];
-  /** priorityTags에 "commute"가 있을 때만 의미 있음 */
-  workplaceRegionCode: string | null;
+  /**
+   * 회사에서 가장 가까운 역(사용자 결정 2026-12-20). 카카오 장소검색(지하철역)으로 고른 좌표 —
+   * 저장하지 않고 이번 리포트 요청에만 쓴다. priorityTags에 "commute"가 있을 때만 받는다.
+   */
+  workplaceStation: WorkplaceStation | null;
+  /** 통근 허용 시간(분) — 이 시간 안에 닿는 단지만 남긴다 */
+  commuteLimitMinutes: number;
   intent: BuyerIntent;
   incomeType: IncomeType;
   /**
@@ -57,12 +83,13 @@ export interface PremiumAnswers {
   housingStatus: HousingStatus;
   /** 생애최초 여부(무주택일 때만 의미) — 서울 LTV 40% → 70% */
   firstTimeBuyer: boolean;
-  roomStructure: RoomStructure;
+  areaBand: AreaBand;
 }
 
 export const DEFAULT_PREMIUM_ANSWERS: PremiumAnswers = {
   priorityTags: [],
-  workplaceRegionCode: null,
+  workplaceStation: null,
+  commuteLimitMinutes: 60,
   intent: "liveIn",
   incomeType: "solo",
   cashWon: 0,
@@ -71,5 +98,5 @@ export const DEFAULT_PREMIUM_ANSWERS: PremiumAnswers = {
   desiredPriceMaxWon: 0,
   housingStatus: "none",
   firstTimeBuyer: false,
-  roomStructure: "any",
+  areaBand: "any",
 };

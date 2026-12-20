@@ -118,7 +118,7 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
       <div className="mt-0.5 flex justify-between text-xs text-slate-500">
         <span>
           {c.households.toLocaleString("ko-KR")}세대 · {c.buildYear}년({baseYear - c.buildYear}년차) · 전용{" "}
-          {c.exclusiveAreaM2}㎡
+          {c.exclusiveAreaM2}㎡(약 {Math.round(c.exclusiveAreaM2 / 3.3058)}평)
         </span>
         <span>
           최근 {c.price.periodMonths}개월 중앙값 · {c.price.dealCount}건

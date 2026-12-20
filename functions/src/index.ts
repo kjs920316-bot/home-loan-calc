@@ -5,16 +5,19 @@ import { defineSecret } from "firebase-functions/params";
 import { GoogleGenAI } from "@google/genai";
 import { buildReportPrompt } from "./lib/premium/report";
 import { RankedComplex } from "./lib/premium/score";
-import { PremiumAnswers, PriorityTag } from "./lib/premium/types";
+import { DEFAULT_PREMIUM_ANSWERS, PremiumAnswers, PriorityTag } from "./lib/premium/types";
 import { fetchAllJusoRecords, fetchJusoRecordsForLawdCd } from "./jusoStorage";
 import { RTMS_SNAPSHOT_PATH, RtmsSnapshotFile, runRtmsBatch } from "./rtmsBatch";
 import { getStorage } from "firebase-admin/storage";
 import { joinKaptToRtms } from "./lib/kapt/join";
+import { loadComplexIndex, runComplexIndexBatch } from "./complexIndexBatch";
+import { runPremiumPipeline, Workplace } from "./lib/premium/pipeline";
 import { KAPT_CACHE_PATH, KaptCacheFile, runKaptBatch } from "./kaptBatch";
 import { fetchAllAcademyItems } from "./lib/academy/client";
 import { buildRoadAddressIndex, countExamPrepByDong } from "./lib/academy/aggregate";
 import { JusoRegionKey } from "./lib/geo/jusoRegion";
 import { KakaoApiError, LngLat, fetchTransitRoute, summarizeTransit } from "./lib/transit/kakao";
+import { searchSubwayStations } from "./lib/transit/kakaoLocal";
 
 initializeApp();
 
@@ -257,4 +260,84 @@ export const testKaptJoin = onCall({ timeoutSeconds: 300, memory: "1GiB" }, asyn
     topUnjoined,
     kaptSggPrefixes,
   };
+});
+
+/** 매주 월 07:00 — 06:00 실거래 스냅샷 뒤에 단지 색인(세대수·좌표·학원 백분위)을 다시 만든다. */
+export const weeklyComplexIndex = onSchedule(
+  { schedule: "every monday 07:00", timeZone: "Asia/Seoul", secrets: [neisApiKey], timeoutSeconds: 1800, memory: "4GiB" },
+  async () => {
+    const result = await runComplexIndexBatch(neisApiKey.value());
+    console.log("[weeklyComplexIndex]", JSON.stringify(result));
+  }
+);
+
+/** 테스트 전용: 단지 색인을 지금 만든다. 검증 후 삭제할 것. */
+export const testComplexIndexNow = onCall(
+  { secrets: [neisApiKey], timeoutSeconds: 1800, memory: "4GiB" },
+  async () => runComplexIndexBatch(neisApiKey.value())
+);
+
+/**
+ * 매매진단 플러스 리포트(가안). 결제 검증(RevenueCat)·App Check 붙기 전이라 누구나 호출 가능 —
+ * 카카오는 무료 쿼터 초과 시 자동 과금되지 않아 비용 위험은 제한적이지만 출시 전 반드시 막을 것.
+ * 반환값엔 카카오 통근시간이 들어 있으므로 Gemini 등 AI 입력으로 넘기지 않는다.
+ */
+export const diagnosePlus = onCall(
+  { secrets: [kakaoRestApiKey], timeoutSeconds: 120, memory: "1GiB" },
+  async (request) => {
+    const data = request.data as { answers?: PremiumAnswers };
+    const a = data?.answers;
+    if (
+      !a ||
+      !(a.desiredPriceMaxWon > 0) ||
+      a.desiredPriceMinWon > a.desiredPriceMaxWon ||
+      !(a.cashWon >= 0) ||
+      !(a.annualGrossIncomeWon >= 0)
+    ) {
+      throw new HttpsError("invalid-argument", "answers(보유현금·세전소득·희망 가격대)가 올바르지 않습니다.");
+    }
+    const st = a.priorityTags?.includes("commute") ? a.workplaceStation : null;
+    if (st && !(Math.abs(st.lat - 37.5) < 1.5 && Math.abs(st.lng - 127) < 1.5)) {
+      throw new HttpsError("invalid-argument", "직장 역 좌표가 수도권 범위 밖입니다.");
+    }
+    const wp: Workplace | null = st ? { lat: st.lat, lng: st.lng, label: st.name } : null;
+    const limit = wp ? Math.min(Math.max(Number(a.commuteLimitMinutes) || 60, 20), 120) : null;
+
+    const index = await loadComplexIndex();
+    const key = kakaoRestApiKey.value();
+    let kakaoErrors = 0;
+    const report = await runPremiumPipeline(
+      index.complexes,
+      {
+        answers: { ...DEFAULT_PREMIUM_ANSWERS, ...a },
+        workplace: wp,
+        commuteLimitMinutes: limit,
+        getCommute: async (from, to) => {
+          if (kakaoErrors >= 3) return { minutes: null, transfers: null };
+          try {
+            const s = summarizeTransit(await fetchTransitRoute(key, from, to));
+            return { minutes: s.minutes, transfers: s.transfers };
+          } catch (e) {
+            kakaoErrors++;
+            console.warn("[diagnosePlus] kakao", e instanceof KakaoApiError ? e.httpStatus : String(e));
+            return { minutes: null, transfers: null };
+          }
+        },
+      },
+      index.recentMonths.length
+    );
+    return { report, indexGeneratedAt: index.generatedAt, rtmsGeneratedAt: index.rtmsGeneratedAt, kakaoErrors };
+  }
+);
+
+/** 직장 "가장 가까운 역" 검색(카카오 로컬, 지하철역만). 결과는 저장하지 않고 그대로 돌려준다. */
+export const searchStation = onCall({ secrets: [kakaoRestApiKey], timeoutSeconds: 15, memory: "256MiB" }, async (request) => {
+  const query = String((request.data as { query?: string })?.query ?? "").trim();
+  if (query.length < 1 || query.length > 30) throw new HttpsError("invalid-argument", "역 이름을 1~30자로 입력해 주세요.");
+  try {
+    return { stations: await searchSubwayStations(kakaoRestApiKey.value(), query) };
+  } catch (e) {
+    console.warn("[searchStation]", String(e));
+    throw new HttpsError("unavailable", "역 검색에 실패했어요. 잠시 후 다시 시도해 주세요.");
+  }
 });

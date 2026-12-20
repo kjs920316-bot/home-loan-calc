@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { registerBackHandler } from "@/lib/hardwareBack";
 import { logAnalyticsEvent } from "@/lib/analytics";
-import { REGIONS } from "@/lib/regulations";
 import { formatEokwon, formatKoreanWon } from "@/lib/money";
 import {
+  COMMUTE_LIMIT_CHOICES,
   DEFAULT_PREMIUM_ANSWERS,
   HousingStatus,
   INCOME_TYPE_LABEL,
@@ -13,14 +13,17 @@ import {
   PRIORITY_TAGS,
   PremiumAnswers,
   PriorityTag,
-  ROOM_STRUCTURE_LABEL,
-  RoomStructure,
+  AREA_BAND_LABEL,
+  AreaBand,
 } from "@/lib/premium/types";
 import { splitScorableTags } from "@/lib/premium/score";
 import MoneyInput from "./MoneyInput";
 import StepShell from "./ui/StepShell";
 import OptionButton from "./ui/OptionButton";
-import RegionPicker from "./ui/RegionPicker";
+import StationSearch from "./premium/StationSearch";
+import PremiumReportView from "./premium/PremiumReportView";
+import { requestPremiumReport } from "@/lib/premium/api";
+import type { PremiumReport } from "@/lib/premium/reportTypes";
 
 type StepKind = "priority" | "workplace" | "intent" | "housing" | "cash" | "income" | "price" | "structure";
 
@@ -49,6 +52,22 @@ function togglePriorityTag(current: PriorityTag[], tag: PriorityTag): PriorityTa
 export default function PremiumQuestionFlow() {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<PremiumAnswers>(DEFAULT_PREMIUM_ANSWERS);
+  const [report, setReport] = useState<PremiumReport | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+
+  const runReport = async () => {
+    setReportLoading(true);
+    setReportError(null);
+    try {
+      setReport(await requestPremiumReport(answers));
+      logAnalyticsEvent("premium_report_generated", { priority_tags: answers.priorityTags.join(",") });
+    } catch (e) {
+      setReportError(e instanceof Error ? e.message : "리포트 생성에 실패했어요.");
+    } finally {
+      setReportLoading(false);
+    }
+  };
 
   const steps = buildSteps(answers);
   const totalSteps = steps.length;
@@ -79,15 +98,35 @@ export default function PremiumQuestionFlow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clampedStep]);
 
+  if (clampedStep === totalSteps && report) {
+    return (
+      <div className="space-y-4">
+        <PremiumReportView report={report} />
+        <button type="button" onClick={() => setReport(null)} className="text-sm text-slate-500 underline">
+          조건 다시 보기
+        </button>
+      </div>
+    );
+  }
+
   if (clampedStep === totalSteps) {
     return (
       <div className="space-y-6">
         <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-          <h2 className="text-sm font-medium text-amber-700">분석 리포트 — 준비 중</h2>
+          <h2 className="text-sm font-medium text-amber-700">분석 리포트 — 테스트 중</h2>
           <p className="mt-2 text-sm text-amber-900">
-            입력하신 조건은 정상적으로 수집됐어요. 실제 동네 비교·거래량 TOP5·PDF 가이드
-            생성 기능은 아직 개발 중이라 이 화면에서는 입력값만 확인할 수 있어요.
+            결제 연결 전 테스트 화면이에요. 세대수 데이터를 채우는 중이라 결과 단지가 아직 일부
+            지역에 몰려 있을 수 있어요.
           </p>
+          <button
+            type="button"
+            onClick={runReport}
+            disabled={reportLoading}
+            className="mt-3 w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white disabled:bg-slate-300"
+          >
+            {reportLoading ? "분석 중… (통근시간 조회로 최대 수십 초)" : "리포트 만들기"}
+          </button>
+          {reportError && <p className="mt-2 text-xs text-rose-600">{reportError}</p>}
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -102,7 +141,9 @@ export default function PremiumQuestionFlow() {
                 : "선택 안 함"}
             </li>
             {answers.priorityTags.includes("commute") && (
-              <li>직장위치: {answers.workplaceRegionCode ?? "선택 안 함"}</li>
+              <li>
+                직장 가까운 역: {answers.workplaceStation?.name ?? "선택 안 함"} (통근 {answers.commuteLimitMinutes}분 이내)
+              </li>
             )}
             <li>거래 목적: {answers.intent === "liveIn" ? "실입주" : "갭투자"}</li>
             <li>
@@ -120,7 +161,7 @@ export default function PremiumQuestionFlow() {
               매수 희망 가격대: {formatEokwon(answers.desiredPriceMinWon, 1)} ~{" "}
               {formatEokwon(answers.desiredPriceMaxWon, 1)}
             </li>
-            <li>아파트 구조 희망: {ROOM_STRUCTURE_LABEL[answers.roomStructure]}</li>
+            <li>희망 평형: {AREA_BAND_LABEL[answers.areaBand]}</li>
           </ul>
         </section>
 
@@ -197,14 +238,33 @@ export default function PremiumQuestionFlow() {
           key={clampedStep}
           step={clampedStep + 1}
           totalSteps={totalSteps}
-          title="직장 위치는 어디인가요?"
+          title="회사에서 가장 가까운 역은 어디인가요?"
           onBack={back}
           onNext={next}
+          nextDisabled={!answers.workplaceStation}
         >
-          <RegionPicker
-            regionCode={answers.workplaceRegionCode ?? REGIONS[0].code}
-            onChange={(code) => setAnswers({ ...answers, workplaceRegionCode: code })}
+          <StationSearch
+            value={answers.workplaceStation}
+            onChange={(station) => setAnswers({ ...answers, workplaceStation: station })}
           />
+          <div>
+            <p className="mb-2 text-sm text-slate-600">대중교통으로 몇 분까지 괜찮으세요?</p>
+            <div className="grid grid-cols-5 gap-2">
+              {COMMUTE_LIMIT_CHOICES.map((m) => (
+                <OptionButton
+                  key={m}
+                  selected={answers.commuteLimitMinutes === m}
+                  onClick={() => setAnswers({ ...answers, commuteLimitMinutes: m })}
+                >
+                  {m}분
+                </OptionButton>
+              ))}
+            </div>
+          </div>
+          <p className="text-xs text-slate-400">
+            단지에서 이 역까지 대중교통 시간을 실시간으로 조회해, 고른 시간 안에 닿는 단지만 남겨요.
+            출퇴근 혼잡은 반영되지 않아요.
+          </p>
         </StepShell>
       );
 
@@ -382,22 +442,27 @@ export default function PremiumQuestionFlow() {
           key={clampedStep}
           step={clampedStep + 1}
           totalSteps={totalSteps}
-          title="아파트 구조 희망사항이 있나요?"
+          title="원하는 평형은 어느 정도인가요?"
           onBack={back}
           onNext={next}
           nextLabel="입력 완료"
         >
           <div className="space-y-2">
-            {(Object.keys(ROOM_STRUCTURE_LABEL) as RoomStructure[]).map((structure) => (
+            {(Object.keys(AREA_BAND_LABEL) as AreaBand[]).map((band) => (
               <OptionButton
-                key={structure}
-                selected={answers.roomStructure === structure}
-                onClick={() => setAnswers({ ...answers, roomStructure: structure })}
+                key={band}
+                selected={answers.areaBand === band}
+                onClick={() => setAnswers({ ...answers, areaBand: band })}
               >
-                {ROOM_STRUCTURE_LABEL[structure]}
+                {AREA_BAND_LABEL[band]}
               </OptionButton>
             ))}
           </div>
+          <p className="text-xs text-slate-400">
+            실거래 자료엔 방·화장실 개수가 없어서 평형(전용면적)으로만 골라드려요. 같은 평형이라도 신축
+            59㎡는 방3·화장실2, 구축은 방2~3·화장실1처럼 단지마다 다르니, 리포트에 나온 단지의 평면도를
+            직접 확인해 주세요.
+          </p>
         </StepShell>
       );
 

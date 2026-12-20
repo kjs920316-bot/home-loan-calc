@@ -1,5 +1,5 @@
 import { RankedComplex } from "./score";
-import { INCOME_TYPE_LABEL, PRIORITY_TAGS, PremiumAnswers, PriorityTag, ROOM_STRUCTURE_LABEL } from "./types";
+import { INCOME_TYPE_LABEL, PRIORITY_TAGS, PremiumAnswers, PriorityTag, AREA_BAND_LABEL } from "./types";
 import { formatEokwon, formatKoreanWon } from "../money";
 
 function priorityLabel(tag: PriorityTag): string {
@@ -58,7 +58,7 @@ export function buildReportPrompt(input: {
     `소득 구성: ${INCOME_TYPE_LABEL[answers.incomeType]}, 세전 연소득 ${formatKoreanWon(answers.annualGrossIncomeWon)}`,
     `보유현금: ${formatEokwon(answers.cashWon)}`,
     `매수 희망 가격대: ${formatEokwon(answers.desiredPriceMinWon)} ~ ${formatEokwon(answers.desiredPriceMaxWon)}`,
-    `희망 구조: ${ROOM_STRUCTURE_LABEL[answers.roomStructure]}`,
+    `희망 평형: ${AREA_BAND_LABEL[answers.areaBand]}`,
   ];
 
   const complexLines = ranked.map(describeComplex);
