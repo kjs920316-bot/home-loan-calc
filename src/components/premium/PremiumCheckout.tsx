@@ -312,7 +312,10 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
           <ul className="mt-4 list-disc space-y-1 border-t border-slate-100 pt-3 pl-4 text-xs text-slate-500">
             <li>
               리포트는 만드는 즉시 제공되는 디지털 콘텐츠라, <strong>만든 뒤에는 단순 변심으로 환불할 수 없어요.</strong> 아래 예시를 먼저 확인해
-              주세요. 산 날부터 7일 안이면 쓰지 않은 횟수만큼 환불돼요(구매 금액 ÷ 횟수 × 남은 횟수).
+              주세요.
+            </li>
+            <li>
+              쓰지 않은 횟수는 환불돼요(구매 금액 ÷ 횟수 × 남은 횟수). 산 날부터 7일이 지나면 이 금액에서 해지 위약금 10%를 빼요.
             </li>
             <li>이용권에는 사용 기한이 없어요.</li>
             <li>만들지 못했거나 보여드릴 단지가 0곳이면 이용권이 차감되지 않아요.</li>
