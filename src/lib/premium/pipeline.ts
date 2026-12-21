@@ -17,7 +17,7 @@ import { formatEokwon, formatKoreanWon } from "../money";
 import { haversineDistanceMeters } from "../geo/haversine";
 import { MARKET_MORTGAGE_RATE, getRegion } from "../regulations";
 import { inArea } from "./area";
-import { computeFundingAtPrice, explainMortgageLimit, type FundingAtPrice } from "./funding";
+import { computeFundingAtPrice, explainMortgageLimit, suggestPriceRange, type FundingAtPrice } from "./funding";
 import type { ComplexIndexEntry } from "./complexIndex";
 import { areaPrice, type AreaPrice } from "../rtms/batch";
 import type { FundingOverview, PremiumReport, ReportComplex } from "./reportTypes";
@@ -376,6 +376,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
     priorityLabels: answers.priorityTags.map((t) => PRIORITY_TAGS.find((x) => x.id === t)?.label ?? t),
     desiredPriceMinWon: answers.desiredPriceMinWon,
     desiredPriceMaxWon: answers.desiredPriceMaxWon,
+    buyingPower: buyingPower(answers),
     fundingOverviews: fundingOverviews(answers, group),
     commuteLimitMinutes: workplace ? commuteLimitMinutes : null,
     complexes: group.map((p) => toReportComplex(p, workplace, now)),
@@ -482,6 +483,11 @@ function toReportComplex(p: Candidate, workplace: Workplace | null, now: Date): 
     priceTrend: { changePercent: c.trend.changePercent, validCells: c.trend.validCells, sampleNote: c.trend.sampleNote },
     weaknesses,
   };
+}
+
+function buyingPower(answers: PremiumAnswers): PremiumReport["buyingPower"] {
+  const r = suggestPriceRange(answers);
+  return r && { regulatedMaxWon: r.regulatedMaxWon, otherMaxWon: r.otherMaxWon };
 }
 
 function fundingOverviews(answers: PremiumAnswers, group: Candidate[]): FundingOverview[] {

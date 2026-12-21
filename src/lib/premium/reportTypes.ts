@@ -95,6 +95,8 @@ export interface PremiumReport {
   priorityLabels: string[];
   desiredPriceMinWon: number;
   desiredPriceMaxWon: number;
+  /** 현금+주담대로 살 수 있는 최대 집값(맨 위 요약용). 현금이 0이면 null */
+  buyingPower: { regulatedMaxWon: number; otherMaxWon: number } | null;
   fundingOverviews: FundingOverview[];
   /** 통근 필터 기준(분). 직장 미입력이면 null */
   commuteLimitMinutes: number | null;

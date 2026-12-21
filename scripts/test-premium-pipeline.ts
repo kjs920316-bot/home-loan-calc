@@ -135,6 +135,7 @@ const index: ComplexIndexEntry[] = [
   const b = r.complexes.find((c) => c.name === "B")!;
   check("학원 적은 단지에 약점 표시", b.weaknesses.some((x) => x.includes("학원")), b.weaknesses.join(" / "));
   check("통근 숫자 표시", a.commute?.minutes === 45 && a.commute.destinationLabel === "강남역");
+  check("맨 위 매수가능 금액: 규제 < 비규제, 가능 묶음은 그 금액 이하", r.buyingPower!.regulatedMaxWon < r.buyingPower!.otherMaxWon && r.complexes.filter((c) => c.funding.shortfallWon <= 0).every((c) => c.price.priceWon <= r.buyingPower!.otherMaxWon));
   check("자금 개요 규제/비규제 2개", r.fundingOverviews.length === 2);
 
   check("자금 묶음 순서: 가능한 곳 먼저", r.complexes.map((c) => c.funding.shortfallWon > 0).join().match(/^(false,?)*(true,?)*$/) !== null);

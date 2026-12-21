@@ -1,3 +1,5 @@
+"use client";
+
 import { formatEokwon } from "@/lib/money";
 import type { FundingAtPrice } from "@/lib/premium/funding";
 import type { FundingOverview, PremiumReport, ReportComplex } from "@/lib/premium/reportTypes";
@@ -128,6 +130,56 @@ function MetricRows({ rows }: { rows: Row[] }) {
   );
 }
 
+function cardId(c: ReportComplex): string {
+  return `complex-${c.dongLabel}-${c.name}-${c.exclusiveAreaM2}`.replace(/\s/g, "_");
+}
+
+/** 맨 위 요약의 단지 한 줄. 누르면 아래 상세 카드로 간다 */
+function BriefRow({ c }: { c: ReportComplex }) {
+  const short = c.funding.shortfallWon;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => document.getElementById(cardId(c))?.scrollIntoView({ behavior: "smooth" })}
+        className="flex w-full items-center justify-between gap-3 py-2 text-left"
+      >
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-slate-800">{c.name}</span>
+          <span className="block truncate text-xs text-slate-400">
+            {c.dongLabel.replace(/ \(.*\)$/, "")} · 전용 {c.exclusiveAreaM2}㎡{c.commute ? ` · 통근 ${c.commute.minutes}분` : ""}
+          </span>
+        </span>
+        <span className="shrink-0 text-right">
+          <span className="block text-sm font-bold text-blue-700">{eok(c.price.priceWon)}</span>
+          {short > 0 && (
+            <span className="block text-xs text-amber-700">{short < 1_000_000 ? "100만원 미만 부족" : `${eok(short)} 부족`}</span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function BriefGroup({ title, list, tone }: { title: string; list: ReportComplex[]; tone: string }) {
+  return (
+    <div className="mt-3">
+      <h3 className={`text-xs font-bold ${tone}`}>
+        {title} {list.length}곳
+      </h3>
+      {list.length > 0 ? (
+        <ul className="divide-y divide-slate-100">
+          {list.map((c) => (
+            <BriefRow key={cardId(c)} c={c} />
+          ))}
+        </ul>
+      ) : (
+        <p className="py-2 text-xs text-slate-400">해당하는 단지가 없어요.</p>
+      )}
+    </div>
+  );
+}
+
 function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
   const rows: Row[] = [];
   if (c.commute) {
@@ -156,7 +208,7 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
   });
 
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4">
+    <article id={cardId(c)} className="scroll-mt-4 rounded-xl border border-slate-200 bg-white p-4">
       <div className="text-xs text-slate-400">
         {c.dongLabel}
         {c.inPreferredArea && <span className="ml-1.5 rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">희망 동네</span>}
@@ -223,14 +275,59 @@ function FundingGroup({ title, desc, candidates, list, baseYear, tone }: {
 
 export default function PremiumReportView({ report }: { report: PremiumReport }) {
   const baseYear = new Date(report.generatedAt).getFullYear();
+  const affordable = report.complexes.filter((c) => c.funding.shortfallWon <= 0);
+  const needsExtra = report.complexes.filter((c) => c.funding.shortfallWon > 0);
+  const power = report.buyingPower;
   return (
     <div className="space-y-6">
-      <section>
-        <div className="text-xs text-slate-400">{report.inputSummary}</div>
-        {report.priorityLabels.length > 0 && (
-          <div className="mt-1 text-xs text-slate-500">우선순위: {report.priorityLabels.join(" > ")}</div>
+      <section className="rounded-2xl border border-blue-200 bg-white p-4">
+        <h2 className="text-base font-bold text-[#10182c]">한눈에 보기</h2>
+        {power && (
+          <div className="mt-2 rounded-xl bg-blue-50 px-3 py-2">
+            <div className="text-xs text-blue-900">현금과 주담대로 살 수 있는 집값(부대비용 포함해 계산)</div>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              <div>
+                <div className="text-xs text-slate-500">서울 등 규제지역</div>
+                <div className="text-lg font-bold text-blue-700">약 {formatEokwon(power.regulatedMaxWon, 1)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">비규제 경기·인천</div>
+                <div className="text-lg font-bold text-blue-700">약 {formatEokwon(power.otherMaxWon, 1)}</div>
+              </div>
+            </div>
+          </div>
         )}
-        <h2 className="mt-3 mb-1 text-sm font-semibold text-slate-700">
+        <BriefGroup title="지금 자금으로 가능" list={affordable} tone="text-emerald-700" />
+        <BriefGroup title="추가 자금 필요" list={needsExtra} tone="text-amber-700" />
+        <p className="mt-2 text-xs text-slate-400">단지를 누르면 자세한 내용으로 이동해요. 추천 순위가 아니에요.</p>
+        {report.areaNotice && <p className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900">{report.areaNotice}</p>}
+        {report.householdNotice && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{report.householdNotice}</p>}
+        {report.ageNotice && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{report.ageNotice}</p>}
+        <div className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-400">
+          {report.inputSummary}
+          {report.priorityLabels.length > 0 && <div className="mt-1">우선순위: {report.priorityLabels.join(" > ")}</div>}
+        </div>
+      </section>
+
+      <FundingGroup
+        title="지금 자금으로 가능"
+        desc="보유현금과 주담대 추정치로 집값과 부대비용을 채울 수 있는 곳이에요."
+        candidates={report.candidateCounts.affordable}
+        list={affordable}
+        baseYear={baseYear}
+        tone="text-emerald-700"
+      />
+      <FundingGroup
+        title="추가 자금 필요"
+        desc="조건은 맞지만 현금과 주담대만으로는 모자란 곳이에요. 부족분은 단지마다 표시했어요."
+        candidates={report.candidateCounts.needsExtra}
+        list={needsExtra}
+        baseYear={baseYear}
+        tone="text-amber-700"
+      />
+
+      <section>
+        <h2 className="mb-1 text-sm font-semibold text-slate-700">
           희망 가격대 {eok(report.desiredPriceMinWon)} ~ {eok(report.desiredPriceMaxWon)} 자금 사정
         </h2>
         <p className="mb-2 text-xs text-slate-400">
@@ -256,33 +353,13 @@ export default function PremiumReportView({ report }: { report: PremiumReport })
             </li>
           ))}
         </ol>
-        {report.areaNotice && <p className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900">{report.areaNotice}</p>}
-        {report.householdNotice && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{report.householdNotice}</p>}
-        {report.ageNotice && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{report.ageNotice}</p>}
       </section>
 
       <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
         단지를 고른 기준: {report.scoreShares.map((x) => `${x.label} ${x.percent}%`).join(" · ")}. 자금 사정은 점수에 넣지
-        않고 아래처럼 나눠 보여드려요. 묶음 안에서는 {report.areaNotice ? "희망 동네 먼저, 그다음 " : ""}낮은 가격부터이고, 추천 순위가 아니에요. 한 동네에
+        않고 두 묶음으로 나눠 보여드려요. 묶음 안에서는 {report.areaNotice ? "희망 동네 먼저, 그다음 " : ""}낮은 가격부터이고, 추천 순위가 아니에요. 한 동네에
         몰리지 않게 같은 동은 최대 3곳까지만 보여드려요(그 동을 직접 고른 경우는 제외).
       </p>
-      <FundingGroup
-        title="지금 자금으로 가능"
-        desc="보유현금과 주담대 추정치로 집값과 부대비용을 채울 수 있는 곳이에요."
-        candidates={report.candidateCounts.affordable}
-        list={report.complexes.filter((c) => c.funding.shortfallWon <= 0)}
-        baseYear={baseYear}
-        tone="text-emerald-700"
-      />
-      <FundingGroup
-        title="추가 자금 필요"
-        desc="조건은 맞지만 현금과 주담대만으로는 모자란 곳이에요. 부족분은 단지마다 표시했어요."
-        candidates={report.candidateCounts.needsExtra}
-        list={report.complexes.filter((c) => c.funding.shortfallWon > 0)}
-        baseYear={baseYear}
-        tone="text-amber-700"
-      />
-
       <section className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">
         <h2 className="mb-1 font-semibold text-slate-600">꼭 읽어주세요</h2>
         <ul className="list-disc space-y-1 pl-4">

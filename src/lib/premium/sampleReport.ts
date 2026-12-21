@@ -1,4 +1,4 @@
-import { computeFundingAtPrice, explainMortgageLimit } from "./funding";
+import { computeFundingAtPrice, explainMortgageLimit, suggestPriceRange } from "./funding";
 import type { PremiumReport } from "./reportTypes";
 
 /**
@@ -24,6 +24,7 @@ export const SAMPLE_REPORT: PremiumReport = {
   priorityLabels: ["직주근접", "학원가"],
   desiredPriceMinWon: DESIRED_MIN,
   desiredPriceMaxWon: DESIRED_MAX,
+  buyingPower: suggestPriceRange(SAMPLE_ANSWERS),
   fundingOverviews: [
     {
       regionLabel: "서울 (규제지역)",
