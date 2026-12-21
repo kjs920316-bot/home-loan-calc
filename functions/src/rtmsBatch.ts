@@ -26,10 +26,11 @@ export interface RtmsSnapshotFile {
   stats: { calls: number; rawItems: number; complexes: number; elapsedMs: number };
 }
 
-async function fetchMonthWithRetry(apiKey: string, lawdCd: string, dealYmd: string) {
+async function fetchMonthWithRetry(apiKey: string, lawdCd: string, dealYmd: string, onRequest: () => void) {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
+      onRequest();
       return await fetchAllRtmsItems({ apiKey, lawdCd, dealYmd, numOfRows: NUM_OF_ROWS, maxPages: 5 });
     } catch (e) {
       lastErr = e;
@@ -39,12 +40,19 @@ async function fetchMonthWithRetry(apiKey: string, lawdCd: string, dealYmd: stri
   throw lastErr;
 }
 
-export async function runRtmsBatch(apiKey: string, now = new Date(), codes: SigunguCode[] = BETA_SIGUNGU_CODES) {
+export async function runRtmsBatch(
+  apiKey: string,
+  /** 재시도까지 포함한 누적 요청 수를 알려준다(일일 한도 계산용) */
+  onProgress: (requests: number) => void = () => {},
+  now = new Date(),
+  codes: SigunguCode[] = BETA_SIGUNGU_CODES
+) {
   const startedAt = Date.now();
   const window = computeMonthWindow(now);
   const failures: RtmsSnapshotFile["failures"] = [];
   const sigungu: SigunguSnapshot[] = [];
   let calls = 0;
+  let requests = 0;
   let rawItems = 0;
 
   const queue = [...codes];
@@ -54,7 +62,7 @@ export async function runRtmsBatch(apiKey: string, now = new Date(), codes: Sigu
       for (const dealYmd of window.months) {
         try {
           calls++;
-          const r = await fetchMonthWithRetry(apiKey, code.sggCd, dealYmd);
+          const r = await fetchMonthWithRetry(apiKey, code.sggCd, dealYmd, () => onProgress(++requests));
           items.push(...r.items.map(normalizeItem));
         } catch (e) {
           failures.push({ sggCd: code.sggCd, dealYmd, error: String(e).slice(0, 200) });

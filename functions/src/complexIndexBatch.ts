@@ -39,12 +39,14 @@ export async function runComplexIndexBatch(neisApiKey: string, now = new Date())
   const coordIndex = new Map<string, { lat: number; lng: number }>();
   const academyPoints: LatLng[] = [];
   let academyUnresolved = 0;
+  let neisCalls = 0;
   const academyByRegion: Record<string, { points: number; unresolved: number }> = {};
   for (const r of REGIONS) {
     // 시도 하나씩: 다 쓰고 나면 records 참조를 놓아 GC되게 함
     const records = await fetchAllJusoRecords(r.juso);
     for (const [k, v] of buildCoordIndex(records)) coordIndex.set(k, v);
-    const { items } = await fetchAllAcademyItems({ apiKey: neisApiKey, atptCode: r.atpt });
+    const { items, pagesFetched } = await fetchAllAcademyItems({ apiKey: neisApiKey, atptCode: r.atpt });
+    neisCalls += pagesFetched;
     const { points, unresolved } = examPrepPoints(items, coordIndex, r.oldGu);
     for (const p of points) academyPoints.push(p);
     academyUnresolved += unresolved;
@@ -76,6 +78,7 @@ export async function runComplexIndexBatch(neisApiKey: string, now = new Date())
     households500plus: complexes.filter((c) => c.households >= 500).length,
     academyPoints: academyPoints.length,
     academyUnresolved,
+    neisCalls,
     academyByRegion,
     incheon: complexes.filter((c) => c.regionCode === "incheon").length,
     incheon500plus: complexes.filter((c) => c.regionCode === "incheon" && c.households >= 500).length,

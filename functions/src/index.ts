@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase-admin/app";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineSecret } from "firebase-functions/params";
 import { GoogleGenAI } from "@google/genai";
@@ -18,6 +19,9 @@ import { fetchAllAcademyItems } from "./lib/academy/client";
 import { buildRoadAddressIndex, countExamPrepByDong } from "./lib/academy/aggregate";
 import { JusoRegionKey } from "./lib/geo/jusoRegion";
 import { KakaoApiError, LngLat, fetchTransitRoute, summarizeTransit } from "./lib/transit/kakao";
+import { adminPageHtml } from "./adminPage";
+import { mailSecrets, sendAlertMail } from "./mailer";
+import { loadAdminSummary, track } from "./stats";
 import { searchSubwayStations } from "./lib/transit/kakaoLocal";
 
 initializeApp();
@@ -50,7 +54,7 @@ interface GenerateReportRequest {
  * 아직 이 함수 바깥(클라이언트 또는 별도 함수)에서 이뤄진다고 가정 — 그 파이프라인은
  * juso.go.kr 데이터 신청이 아직 처리 중이라 실데이터 연결 전 단계.
  */
-export const generateReport = onCall({ secrets: [geminiApiKey] }, async (request) => {
+export const generateReport = onCall({ secrets: [geminiApiKey, ...mailSecrets] }, async (request) => {
   const data = request.data as GenerateReportRequest;
   if (!data?.answers || !Array.isArray(data.ranked)) {
     throw new HttpsError("invalid-argument", "answers와 ranked가 필요합니다.");
@@ -64,15 +68,12 @@ export const generateReport = onCall({ secrets: [geminiApiKey] }, async (request
   });
 
   const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: prompt,
+  const text = await track("gemini", async (c) => {
+    const response = await ai.models.generateContent({ model: GEMINI_MODEL, contents: prompt });
+    c.tokens = response.usageMetadata?.totalTokenCount ?? 0;
+    if (!response.text) throw new HttpsError("internal", "리포트 생성에 실패했습니다.");
+    return response.text;
   });
-
-  const text = response.text;
-  if (!text) {
-    throw new HttpsError("internal", "리포트 생성에 실패했습니다.");
-  }
 
   return { report: text };
 });
@@ -148,14 +149,17 @@ const kakaoRestApiKey = defineSecret("KAKAO_REST_API_KEY");
  * 테스트 전용: 여러 출발지 → 한 도착지 대중교통 소요시간. 응답은 저장하지 않고 바로 반환만 한다
  * (카카오 FAQ: 저장·재사용·AI 분석 입력 금지). 검증 끝나면 삭제할 것.
  */
-export const testKakaoTransit = onCall({ secrets: [kakaoRestApiKey], timeoutSeconds: 60 }, async (request) => {
+export const testKakaoTransit = onCall({ secrets: [kakaoRestApiKey, ...mailSecrets], timeoutSeconds: 60 }, async (request) => {
   const data = request.data as { to?: LngLat & { name?: string }; from?: (LngLat & { name?: string })[] };
   if (!data?.to || !Array.isArray(data.from) || data.from.length === 0 || data.from.length > 10) {
     throw new HttpsError("invalid-argument", "to 1개와 from 1~10개가 필요합니다.");
   }
   const to = data.to;
-  const results = [];
-  for (const from of data.from) {
+  const from10 = data.from;
+  const results: unknown[] = [];
+  await track("kakaoTest", async (c) => {
+  for (const from of from10) {
+    c.kakao = (c.kakao ?? 0) + 1;
     try {
       const raw = await fetchTransitRoute(kakaoRestApiKey.value(), from, to);
       results.push({ name: from.name ?? "", ...summarizeTransit(raw) });
@@ -167,10 +171,34 @@ export const testKakaoTransit = onCall({ secrets: [kakaoRestApiKey], timeoutSeco
       }
     }
   }
+  });
   return { to: to.name ?? "", results };
 });
 
 const molitRtmsApiKey = defineSecret("MOLIT_RTMS_API_KEY");
+
+const rtmsJob = () =>
+  track("rtms", async (c) => {
+    const r = await runRtmsBatch(molitRtmsApiKey.value(), (n) => (c.rtms = n));
+    c.note = `${r.complexes.toLocaleString("ko-KR")}단지, 실패 ${r.failures}건`;
+    // 실패가 10%를 넘으면 새 자료로 바꾸지 않는다 → 대시보드에 실패로 보이게 함
+    if (!r.savedLatest) throw new Error(`실패율 ${Math.round(r.failureRate * 100)}% — 지난 자료 유지`);
+    return r;
+  });
+const kaptJob = () =>
+  track("kapt", async (c) => {
+    const r = await runKaptBatch(molitRtmsApiKey.value());
+    c.kapt = r.calls;
+    c.note = `성공 ${r.okTotal}건, 남은 단지 ${r.remaining}곳`;
+    return r;
+  });
+const indexJob = () =>
+  track("index", async (c) => {
+    const r = await runComplexIndexBatch(neisApiKey.value());
+    c.neis = r.neisCalls;
+    c.note = `${r.joinedHouseholds.toLocaleString("ko-KR")}단지`;
+    return r;
+  });
 
 /**
  * 매주 월요일 06:00(KST) 실거래 스냅샷 갱신(사용자 결정 2026-12-20: 실거래는 매주 월요일 업데이트).
@@ -180,20 +208,20 @@ export const weeklyRtmsSnapshot = onSchedule(
   {
     schedule: "every monday 06:00",
     timeZone: "Asia/Seoul",
-    secrets: [molitRtmsApiKey],
+    secrets: [molitRtmsApiKey, ...mailSecrets],
     timeoutSeconds: 1800,
     memory: "1GiB",
   },
   async () => {
-    const result = await runRtmsBatch(molitRtmsApiKey.value());
+    const result = await rtmsJob();
     console.log("[weeklyRtmsSnapshot]", JSON.stringify(result));
   }
 );
 
 /** 테스트 전용: 배치를 지금 바로 돌린다(첫 스냅샷 생성·검증용). 검증 후 삭제할 것. */
 export const testRtmsBatchNow = onCall(
-  { secrets: [molitRtmsApiKey], timeoutSeconds: 1800, memory: "1GiB" },
-  async () => runRtmsBatch(molitRtmsApiKey.value())
+  { secrets: [molitRtmsApiKey, ...mailSecrets], timeoutSeconds: 1800, memory: "1GiB" },
+  async () => rtmsJob()
 );
 
 /** 매일 05:00: 캐시에 없거나 30일 지난 단지만 조회. 일일 한도에 걸리면 부분 저장 후 다음 날 이어감 → 캐시가 차면 목록 2회 호출만 함. */
@@ -204,17 +232,17 @@ export const testRtmsBatchNow = onCall(
 const KAPT_REGION = "asia-northeast3";
 
 export const dailyKaptCache = onSchedule(
-  { region: KAPT_REGION, schedule: "every day 05:00", timeZone: "Asia/Seoul", secrets: [molitRtmsApiKey], timeoutSeconds: 1800, memory: "512MiB" },
+  { region: KAPT_REGION, schedule: "every day 05:00", timeZone: "Asia/Seoul", secrets: [molitRtmsApiKey, ...mailSecrets], timeoutSeconds: 1800, memory: "512MiB" },
   async () => {
-    const result = await runKaptBatch(molitRtmsApiKey.value());
+    const result = await kaptJob();
     console.log("[dailyKaptCache]", JSON.stringify(result));
   }
 );
 
 /** 테스트 전용: K-apt 캐시를 지금 바로 채운다. 검증 후 삭제할 것. */
 export const testKaptBatchNow = onCall(
-  { region: KAPT_REGION, secrets: [molitRtmsApiKey], timeoutSeconds: 1800, memory: "512MiB" },
-  async () => runKaptBatch(molitRtmsApiKey.value())
+  { region: KAPT_REGION, secrets: [molitRtmsApiKey, ...mailSecrets], timeoutSeconds: 1800, memory: "512MiB" },
+  async () => kaptJob()
 );
 
 /** 테스트 전용: RTMS 스냅샷 ↔ K-apt 캐시 연결률 실측. 검증 후 삭제할 것. */
@@ -274,17 +302,17 @@ export const testKaptJoin = onCall({ timeoutSeconds: 300, memory: "1GiB" }, asyn
  * 세대수 캐시가 며칠에 걸쳐 차므로 매일 돌려야 리포트에 바로 반영된다(약 5분, 4GiB).
  */
 export const dailyComplexIndex = onSchedule(
-  { schedule: "every day 07:00", timeZone: "Asia/Seoul", secrets: [neisApiKey], timeoutSeconds: 1800, memory: "4GiB" },
+  { schedule: "every day 07:00", timeZone: "Asia/Seoul", secrets: [neisApiKey, ...mailSecrets], timeoutSeconds: 1800, memory: "4GiB" },
   async () => {
-    const result = await runComplexIndexBatch(neisApiKey.value());
+    const result = await indexJob();
     console.log("[dailyComplexIndex]", JSON.stringify(result));
   }
 );
 
 /** 테스트 전용: 단지 색인을 지금 만든다. 검증 후 삭제할 것. */
 export const testComplexIndexNow = onCall(
-  { secrets: [neisApiKey], timeoutSeconds: 1800, memory: "4GiB" },
-  async () => runComplexIndexBatch(neisApiKey.value())
+  { secrets: [neisApiKey, ...mailSecrets], timeoutSeconds: 1800, memory: "4GiB" },
+  async () => indexJob()
 );
 
 /**
@@ -293,7 +321,7 @@ export const testComplexIndexNow = onCall(
  * 반환값엔 카카오 통근시간이 들어 있으므로 Gemini 등 AI 입력으로 넘기지 않는다.
  */
 export const diagnosePlus = onCall(
-  { secrets: [kakaoRestApiKey], timeoutSeconds: 120, memory: "1GiB" },
+  { secrets: [kakaoRestApiKey, ...mailSecrets], timeoutSeconds: 120, memory: "1GiB" },
   async (request) => {
     const data = request.data as { answers?: PremiumAnswers };
     const a = data?.answers;
@@ -314,6 +342,7 @@ export const diagnosePlus = onCall(
     const wp: Workplace | null = st ? { lat: st.lat, lng: st.lng, label: st.name } : null;
     const limit = wp ? Math.min(Math.max(Number(a.commuteLimitMinutes) || 60, 20), 120) : null;
 
+    return track("report", async (c) => {
     const index = await loadComplexIndex();
     const key = kakaoRestApiKey.value();
     let kakaoErrors = 0;
@@ -325,18 +354,22 @@ export const diagnosePlus = onCall(
         commuteLimitMinutes: limit,
         getCommute: async (from, to) => {
           if (kakaoErrors >= 3) return { minutes: null, transfers: null };
+          c.kakao = (c.kakao ?? 0) + 1;
           try {
             const s = summarizeTransit(await fetchTransitRoute(key, from, to));
             return { minutes: s.minutes, transfers: s.transfers };
           } catch (e) {
             kakaoErrors++;
+            c.kakaoErr = kakaoErrors;
             console.warn("[diagnosePlus] kakao", e instanceof KakaoApiError ? e.httpStatus : String(e));
             return { minutes: null, transfers: null };
           }
         },
       }
     );
+    c.shown = report.complexes.length;
     return { report, indexGeneratedAt: index.generatedAt, rtmsGeneratedAt: index.rtmsGeneratedAt, kakaoErrors };
+    });
   }
 );
 
@@ -352,3 +385,59 @@ export const searchStation = onCall({ secrets: [kakaoRestApiKey], timeoutSeconds
   }
 });
 
+const adminDashboardKey = defineSecret("ADMIN_DASHBOARD_KEY");
+const sha = (s: string) => createHash("sha256").update(s).digest();
+
+/**
+ * 관리자 운영 화면. GET = 화면(숫자 없음), POST + 비밀번호 헤더 = 집계 자료.
+ * 비밀번호는 사용자가 직접 등록한 시크릿이고 16자 미만이면 열어주지 않는다(추측 방지).
+ */
+export const admin = onRequest(
+  { secrets: [adminDashboardKey, ...mailSecrets], memory: "256MiB", timeoutSeconds: 30, maxInstances: 2 },
+  async (req, res) => {
+    res.set({ "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" });
+    if (req.method === "GET") {
+      res.type("html").send(adminPageHtml());
+      return;
+    }
+    if (req.method !== "POST") {
+      res.status(405).end();
+      return;
+    }
+    const want = adminDashboardKey.value().trim();
+    let got = "";
+    try {
+      got = decodeURIComponent(req.get("x-admin-key") ?? "").trim();
+    } catch {
+      // 형식이 틀린 값은 불일치로 처리
+    }
+    // 등록된 비밀번호가 짧으면 무엇을 넣어도 열리지 않으므로, 틀린 것과 구분해서 알려준다
+    if (want.length < 16) {
+      res.status(503).end();
+      return;
+    }
+    if (!timingSafeEqual(sha(got), sha(want))) {
+      await new Promise((r) => setTimeout(r, 1000));
+      res.status(401).end();
+      return;
+    }
+    if (req.get("x-action") === "testmail") {
+      try {
+        await sendAlertMail("알림 시험", "이 메일이 보이면 운영 알림이 정상으로 연결된 것입니다.");
+        res.json({ sent: true });
+      } catch (e) {
+        // 메일 서버 응답 코드만 알려준다(계정 정보는 넣지 않음)
+        const code = (e as { responseCode?: number; code?: string }).responseCode ?? (e as { code?: string }).code ?? "알 수 없음";
+        console.warn("[admin] 시험 메일 실패", code);
+        res.json({ sent: false, code: String(code) });
+      }
+      return;
+    }
+    try {
+      res.json(await loadAdminSummary());
+    } catch (e) {
+      console.error("[admin]", e);
+      res.status(500).end();
+    }
+  }
+);
