@@ -9,8 +9,8 @@ import {
   DEFAULT_INTEREST_RATE_PERCENT,
   FIRST_TIME_BUYER_HINT_CAVEAT,
   FIRST_TIME_BUYER_LOAN_CAP_WON,
-  FIRST_TIME_BUYER_LTV_PERCENT_NON_REGULATED,
-  FIRST_TIME_BUYER_LTV_PERCENT_REGULATED,
+  FIRST_TIME_BUYER_LTV_PERCENT_OTHER,
+  FIRST_TIME_BUYER_LTV_PERCENT_RESTRICTED,
   FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON,
   REGIONS,
   getBangongjeWon,
@@ -139,8 +139,8 @@ export default function QuestionFlow() {
                 </OptionButton>
               </div>
               <p className="text-xs text-slate-400">
-                생애최초면 LTV 규제지역 {Math.round(FIRST_TIME_BUYER_LTV_PERCENT_REGULATED * 100)}% / 비규제지역{" "}
-                {Math.round(FIRST_TIME_BUYER_LTV_PERCENT_NON_REGULATED * 100)}%(대출 최대{" "}
+                생애최초면 LTV 수도권·규제지역 {Math.round(FIRST_TIME_BUYER_LTV_PERCENT_RESTRICTED * 100)}% / 그 외 지방{" "}
+                {Math.round(FIRST_TIME_BUYER_LTV_PERCENT_OTHER * 100)}%(대출 최대{" "}
                 {formatKoreanWon(FIRST_TIME_BUYER_LOAN_CAP_WON)}), 취득세 최대{" "}
                 {formatKoreanWon(FIRST_TIME_BUYER_TAX_RELIEF_CAP_WON)}까지 감면받을 수 있어요.{" "}
                 {FIRST_TIME_BUYER_HINT_CAVEAT}
@@ -334,8 +334,8 @@ export default function QuestionFlow() {
           />
           <p className="text-xs text-slate-400">
             기본값 {DEFAULT_INTEREST_RATE_PERCENT}%가 적용돼요. DSR 계산 시에는 여기에 스트레스
-            가산금리(규제지역 {getStressDsrAddonPercent(true)}%p, 비규제지역{" "}
-            {getStressDsrAddonPercent(false)}%p — 금융위원회 행정지도 공고 제2026-362호 기준)가
+            가산금리(수도권·규제지역 {getStressDsrAddonPercent({ metro: true, regulated: false })}%p, 그 외 지방{" "}
+            {getStressDsrAddonPercent({ metro: false, regulated: false })}%p — 금융위원회 행정지도 공고 제2026-362호 기준)가
             자동으로 더해집니다.
           </p>
         </StepShell>

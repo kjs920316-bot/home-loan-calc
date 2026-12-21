@@ -357,7 +357,8 @@ export default function PremiumQuestionFlow() {
             ))}
           </div>
           <p className="text-xs text-slate-400">
-            생애최초면 규제지역 대출 비율(LTV)이 40%에서 70%로 올라가서 자금 계산이 크게 달라져요.
+            생애최초면 규제지역 대출 비율(LTV)이 40%에서 70%로 올라가요. 2주택 이상이면 서울·경기·인천에서는
+            집을 살 때 주담대를 받을 수 없어요.
           </p>
         </StepShell>
       );

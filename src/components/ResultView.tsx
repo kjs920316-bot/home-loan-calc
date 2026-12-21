@@ -46,7 +46,7 @@ const BINDING_LABEL: Record<string, string> = {
 const BINDING_TIP: Record<string, string> = {
   ltv: "담보가치 기준으로 한도가 묶여 있어요. 자기자본을 늘리면 매수 가능가가 올라갈 수 있어요.",
   dsr: "소득 대비 상환 부담 기준으로 한도가 묶여 있어요. 기존 대출을 줄이거나 대출 기간을 늘리면 한도가 늘어날 수 있어요.",
-  regionCap: "지역별 절대 상한에 걸려 있어요. 다른 지역을 고려하거나 상한 기준을 다시 확인해보세요.",
+  regionCap: "수도권·규제지역의 집값별 대출 상한(15억 이하 6억, 15~25억 4억, 25억 초과 2억)에 걸려 있어요.",
   firstTimeBuyerCap: "생애최초 구입자는 대출금액이 6억원을 넘을 수 없어요. 법으로 정해진 상한이라 자기자본을 늘려도 이 한도는 그대로예요.",
 };
 
@@ -93,7 +93,9 @@ function CollapsibleNote({ summary, children }: { summary: string; children: Rea
 function LimitExplanation({ breakdown, rateContext }: { breakdown: LimitBreakdown; rateContext: RateContext }) {
   const ltvPercentLabel = `${Math.round(rateContext.ltvPercent * 100)}%`;
   const regulatedNote = rateContext.firstTimeBuyer
-    ? `생애최초 구입자라 ${rateContext.regionRegulated ? "규제지역" : "비규제지역"} 기준 LTV ${ltvPercentLabel}이 적용됐어요.`
+    ? `생애최초 구입자라 ${rateContext.loanRestricted ? "수도권·규제지역" : "비규제 지방"} 기준 LTV ${ltvPercentLabel}이 적용됐어요.`
+    : rateContext.ltvPercent === 0
+      ? "수도권·규제지역에서는 다주택자가 집을 살 때 주담대를 받을 수 없어요(LTV 0%)."
     : rateContext.regionRegulated
       ? `규제지역이라 LTV가 70%에서 ${ltvPercentLabel}로 낮아진 수치예요.`
       : `비규제지역이라 LTV ${ltvPercentLabel}이 적용됐어요.`;

@@ -17,6 +17,7 @@ import {
   getRegion,
   getRegionCapWon,
   getStressDsrAddonPercent,
+  isLoanRestrictedArea,
 } from "./regulations";
 
 /**
@@ -172,10 +173,10 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
     : 4.5;
 
   const firstTimeBuyer = answers.housingStatus === "none" && !!answers.firstTimeBuyer;
-  const ltvPercent = getLtvPercent(answers.housingStatus, region.regulated, firstTimeBuyer);
+  const ltvPercent = getLtvPercent(answers.housingStatus, region, firstTimeBuyer);
 
   // --- DSR 기준 한도 (스트레스 금리 적용, 가격과 무관하게 소득/기존부채로만 결정) ---
-  const stressRate = rate + getStressDsrAddonPercent(region.regulated);
+  const stressRate = rate + getStressDsrAddonPercent(region);
   // 새 대출 심사 시점에 이미 매도·상환되어 없어질 기존 대출이라면 DSR에 넣지 않습니다.
   // (공식적으로 이름 붙은 "DSR 제외 사유"는 아니고, 그 시점에 실제로 남아있는 빚인지의 문제입니다.
   // 일시적 2주택처럼 매도 전에 새 대출을 먼저 받는 경우는 그 기간 동안 두 대출이 동시에
@@ -222,9 +223,10 @@ export function calculate(answers: Answers, loanYears: number = 30): CalcResult 
   const rateContext: RateContext = {
     ltvPercent,
     regionRegulated: region.regulated,
+    loanRestricted: isLoanRestrictedArea(region),
     firstTimeBuyer,
     baseRatePercent: rate,
-    stressAddonPercent: getStressDsrAddonPercent(region.regulated),
+    stressAddonPercent: getStressDsrAddonPercent(region),
     stressRatePercent: stressRate,
   };
 

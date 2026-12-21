@@ -1,4 +1,5 @@
 import { calculate } from "../src/lib/calc";
+import { getLtvPercent, getRegion, getRegionCapWon, getStressDsrAddonPercent } from "../src/lib/regulations";
 import { Answers } from "../src/lib/types";
 
 const baseAnswers: Answers = {
@@ -41,7 +42,7 @@ const cases: Case[] = [
     },
   },
   {
-    name: "다주택자 + 규제지역 (LTV 30%로 축소, 대출 자체는 가능)",
+    name: "다주택자 + 규제지역 (LTV 0%, 주담대 불가)",
     answers: { ...baseAnswers, housingStatus: "multiple", regionCode: "seoul-gangnam" },
   },
   {
@@ -301,6 +302,30 @@ if (baseline.blocked || excluded.blocked) {
 } else {
   console.log("[OK] 매도상환 제외 비교 -> 기존 대출 없는 케이스와 한도 일치 확인");
 }
+
+// 비규제 수도권(인천·경기 일부)도 "수도권·규제지역" 대출 규제를 받는다(금융위 cnId=2914, no010101/84824·87222)
+const rule = (name: string, ok: boolean) => {
+  console.log(`${ok ? "[OK]" : "[FAIL]"} ${name}`);
+  if (!ok) failures += 1;
+};
+for (const [code, stress, first, multi, general, cap12] of [
+  ["incheon", 3, 0.7, 0, 0.7, 6e8],
+  ["gyeonggi-other", 3, 0.7, 0, 0.7, 6e8],
+  ["seoul-gangnam", 3, 0.7, 0, 0.4, 6e8],
+  ["busan", 1.5, 0.8, 0.6, 0.7, null],
+  ["sejong", 1.5, 0.8, 0.6, 0.7, null],
+] as const) {
+  const r = getRegion(code);
+  rule(
+    `${r.name}: 스트레스 ${stress} / 생애최초 ${first} / 다주택 ${multi} / 일반 ${general} / 12억 상한 ${cap12}`,
+    getStressDsrAddonPercent(r) === stress &&
+      getLtvPercent("none", r, true) === first &&
+      getLtvPercent("multiple", r) === multi &&
+      getLtvPercent("none", r) === general &&
+      getRegionCapWon(code, 12e8) === cap12
+  );
+}
+rule("인천 16억 → 상한 4억, 26억 → 2억", getRegionCapWon("incheon", 16e8) === 4e8 && getRegionCapWon("incheon", 26e8) === 2e8);
 
 console.log(`\n총 ${cases.length}개 케이스 중 실패 ${failures}개`);
 if (failures > 0) {

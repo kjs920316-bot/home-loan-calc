@@ -17,7 +17,7 @@
 
 export const DATA_AS_OF =
   "LTV: 금융위원회 공식 카드뉴스·정책브리핑(2026-08-13/14 게시분) 확인, 2026-12-09 재검증. " +
-  "생애최초 LTV 지역별 차등(규제 70%/비규제 80%): 금융위 2025-06-27·2025-10-17 공식 해명 확인, 2026-12-16 재검증. " +
+  "생애최초 LTV 지역별 차등(수도권·규제지역 70%/그 외 80%): 금융위 2025-06-27·2025-10-17 공식 해명 확인, 2026-12-21 재검증. " +
   "DSR: 은행업감독규정 별표6(법제처 Open API) 확인(2026-11-19). " +
   "스트레스DSR: 금융위원회 행정지도 공고 제2026-362호(2026-07-01 시행) 확인. " +
   "지방교육세: 지방세법 제151조 기준 산출값(2026-12-16, 조문 원문 미대조). " +
@@ -148,15 +148,29 @@ export function getRegionsByProvince(provinceCode: string): RegionOption[] {
 }
 
 /**
- * 규제지역으로 묶이면 실제로 무엇이 달라지는지에 대한 설명. 이번 세션에서 직접 확인한
+ * 규제지역으로 묶이면 실제로 무엇이 달라지는지에 대한 설명. 직접 확인한
  * 조문/보도자료 내용을 그대로 요약한 것이라 출처가 각 규정값 주석과 같습니다.
  */
 export const REGULATED_AREA_EXPLANATION: string[] = [
-  "LTV(주택담보대출 한도)가 70%에서 40%로 낮아져요. 다주택자가 집을 추가로 살 때는 신규 주담대 자체가 막혀요(LTV 0%).",
-  "DSR(소득 대비 상환 비율) 계산 시 적용하는 가산금리(스트레스 금리)가 1.5%p에서 3.0%p로 올라가서, 실제 대출 가능 금액이 더 줄어요.",
-  "수도권 규제지역은 집값에 따라 대출 한도 자체가 추가로 제한돼요 (15억 이하 6억, 15~25억 4억, 25억 초과 2억).",
+  "LTV(주택담보대출 한도)가 70%에서 40%로 낮아져요.",
   "다주택자가 규제지역에서 추가로 집을 사는 경우 취득세도 더 높게(중과) 부과돼요.",
+  "아래는 비규제지역이어도 수도권(서울·경기·인천)이면 똑같이 적용돼요: ① DSR 계산 때 더하는 스트레스 금리 3.0%p(지방은 1.5%p) ② 집값별 대출 상한(15억 이하 6억, 15~25억 4억, 25억 초과 2억) ③ 다주택자 신규 주담대 불가(LTV 0%) ④ 생애최초 LTV 70%(지방은 80%).",
 ];
+
+/** 대출 규제 판단에 쓰는 지역 속성 */
+type LoanArea = Pick<RegionOption, "regulated" | "metro">;
+
+/**
+ * 가계대출 대책의 "수도권·규제지역" = 수도권(서울·경기·인천) **또는** 규제지역. 비규제인 인천·경기도 해당한다.
+ * 이전 버전은 규제지역에만 적용해 비규제 수도권의 한도를 실제보다 높게 보여줬음(2026-12-21 정정). 근거(원문 확인):
+ *  - 스트레스 금리: 금융위 카드뉴스 cnId=2914 "규제지역과 비규제지역의 수도권은 현행 하한 1.5%에서 3.0%"
+ *  - 다주택 LTV: 금융위 2026-06-30 보도자료(no010101/87222) "수도권 內 주택구입시 규제지역 여부와 무관하게 LTV 0%"
+ *  - 생애최초 LTV 70%·구입목적 한도(6억, 이후 가격별 6/4/2억): 금융위 2025-06-27(no010101/84824), cnId=2914
+ * 일반 LTV(40%/70%)와 취득세 중과는 규제지역 여부로만 갈린다.
+ */
+export function isLoanRestrictedArea(r: LoanArea): boolean {
+  return r.metro || r.regulated;
+}
 
 type HousingStatusLike = "none" | "one" | "multiple";
 
@@ -167,7 +181,7 @@ type HousingStatusLike = "none" | "one" | "multiple";
  *
  * - 무주택/1주택(처분조건부, 일반): 비규제 70%, 규제지역 40%
  *   (2025-09-07 대책: 규제지역 LTV 상한 50%→40%. 2025-10-15 대책으로 서울 전역 등에 확대 적용)
- * - 주택보유세대가 추가 주택 구입(다주택): 규제지역 0%(신규 주담대 불가), 비규제지역 60%
+ * - 주택보유세대가 추가 주택 구입(다주택): 수도권·규제지역 0%(신규 주담대 불가), 그 외 60%
  *   (2025-10-15 대책: "기존 주택을 처분하지 않고 추가 취득하는 다주택자는 수도권·규제지역에서
  *   주택구입 목적 주담대 취급이 제한되어 LTV 0%". 비규제지역 60%는 이전에 확인한 은행업감독규정
  *   별표6 제5장 5호 수치를 그대로 유지 — 이 부분은 2026-12-09에 재검증하지 않았음)
@@ -180,10 +194,10 @@ type HousingStatusLike = "none" | "one" | "multiple";
  * 정정합니다. 은행업감독규정 별표6 조문 원문은 이번에도 직접 확인하지 못했으므로, 다음에 다시
  * 점검할 때는 news/카드뉴스가 아니라 law.go.kr에서 별표6 원문을 직접 열어보는 걸 최우선으로.
  */
-export function getLtvPercent(housingStatus: HousingStatusLike, regulated: boolean, firstTimeBuyer = false): number {
-  if (housingStatus === "none" && firstTimeBuyer) return getFirstTimeBuyerLtvPercent(regulated);
-  if (housingStatus === "multiple") return regulated ? 0 : 0.6;
-  return regulated ? 0.4 : 0.7;
+export function getLtvPercent(housingStatus: HousingStatusLike, area: LoanArea, firstTimeBuyer = false): number {
+  if (housingStatus === "none" && firstTimeBuyer) return getFirstTimeBuyerLtvPercent(area);
+  if (housingStatus === "multiple") return isLoanRestrictedArea(area) ? 0 : 0.6;
+  return area.regulated ? 0.4 : 0.7;
 }
 
 /**
@@ -209,13 +223,13 @@ export function getLtvPercent(housingStatus: HousingStatusLike, regulated: boole
  * 날짜를 한 곳만 고치면 전체 화면에 일관되게 반영되게 함.
  */
 export const FIRST_TIME_BUYER_RULES_CONFIRMED_DATE = "2026-11-22";
-export const FIRST_TIME_BUYER_LTV_REGION_SPLIT_CONFIRMED_DATE = "2026-12-16";
+export const FIRST_TIME_BUYER_LTV_REGION_SPLIT_CONFIRMED_DATE = "2026-12-21";
 
-export const FIRST_TIME_BUYER_LTV_PERCENT_REGULATED = 0.7;
-export const FIRST_TIME_BUYER_LTV_PERCENT_NON_REGULATED = 0.8;
+export const FIRST_TIME_BUYER_LTV_PERCENT_RESTRICTED = 0.7; // 수도권·규제지역
+export const FIRST_TIME_BUYER_LTV_PERCENT_OTHER = 0.8; // 비규제 지방
 export const FIRST_TIME_BUYER_LOAN_CAP_WON = 600_000_000; // 6억원
-export function getFirstTimeBuyerLtvPercent(regulated: boolean): number {
-  return regulated ? FIRST_TIME_BUYER_LTV_PERCENT_REGULATED : FIRST_TIME_BUYER_LTV_PERCENT_NON_REGULATED;
+export function getFirstTimeBuyerLtvPercent(area: LoanArea): number {
+  return isLoanRestrictedArea(area) ? FIRST_TIME_BUYER_LTV_PERCENT_RESTRICTED : FIRST_TIME_BUYER_LTV_PERCENT_OTHER;
 }
 export const FIRST_TIME_BUYER_LTV_SOURCE =
   `은행업감독규정 별표6 제2장 2호바목(2)(법제처 Open API ${FIRST_TIME_BUYER_RULES_CONFIRMED_DATE} 조회, 2026-09-29 ` +
@@ -246,8 +260,8 @@ export const DSR_RATE_BANK = 0.4;
  * 예: 과거 산정 사례 0.75%)라서, 여기서 쓰는 고정 1.5%는 비수도권에는 다소 보수적인(낮게
  * 잡아 대출 가능액을 과소평가하는 안전한 방향) 상한값입니다.
  */
-export function getStressDsrAddonPercent(regulated: boolean): number {
-  return regulated ? 3.0 : 1.5;
+export function getStressDsrAddonPercent(area: LoanArea): number {
+  return isLoanRestrictedArea(area) ? 3.0 : 1.5;
 }
 
 export const DEFAULT_INTEREST_RATE_PERCENT = 4.5;
@@ -264,22 +278,21 @@ export const DEFAULT_LOAN_YEARS = 30;
  * 출처: 금융위원회 2025-10-14 보도자료 "주택가격 수준에 따른 주담대 여신한도 차등화"
  * (2025-10-16 시행). 수도권·규제지역에서 구입목적 주담대 최대한도를 시가 구간별로 차등:
  * 시가 15억 이하 6억 / 15~25억 4억 / 25억 초과 2억.
- * region.metro && region.regulated 인 지역에만 적용 (수도권 규제지역 기준이라 세종 등 비수도권
- * 규제지역은 제외). 가격 구간(15억/25억)은 "대출 포함 전체 매수가"를 기준으로 근사 적용.
+ * 수도권 전체(비규제 인천·경기 포함)와 규제지역에 적용. 가격 구간(15억/25억)은 "대출 포함 전체 매수가"를 기준으로 근사 적용.
  */
-const METRO_REGULATED_PRICE_TIER_LOW_WON = 1_500_000_000; // 15억원
-const METRO_REGULATED_PRICE_TIER_HIGH_WON = 2_500_000_000; // 25억원
-const METRO_REGULATED_CAP_BELOW_15EOK = 600_000_000; // 6억원
-const METRO_REGULATED_CAP_15_TO_25EOK = 400_000_000; // 4억원
-const METRO_REGULATED_CAP_ABOVE_25EOK = 200_000_000; // 2억원
+const RESTRICTED_AREA_PRICE_TIER_LOW_WON = 1_500_000_000; // 15억원
+const RESTRICTED_AREA_PRICE_TIER_HIGH_WON = 2_500_000_000; // 25억원
+const RESTRICTED_AREA_CAP_BELOW_15EOK = 600_000_000; // 6억원
+const RESTRICTED_AREA_CAP_15_TO_25EOK = 400_000_000; // 4억원
+const RESTRICTED_AREA_CAP_ABOVE_25EOK = 200_000_000; // 2억원
 
 export function getRegionCapWon(regionCode: string, estimatedPriceWon: number): number | null {
   const region = getRegion(regionCode);
-  if (!region.metro || !region.regulated) return null;
+  if (!isLoanRestrictedArea(region)) return null;
 
-  if (estimatedPriceWon <= METRO_REGULATED_PRICE_TIER_LOW_WON) return METRO_REGULATED_CAP_BELOW_15EOK;
-  if (estimatedPriceWon <= METRO_REGULATED_PRICE_TIER_HIGH_WON) return METRO_REGULATED_CAP_15_TO_25EOK;
-  return METRO_REGULATED_CAP_ABOVE_25EOK;
+  if (estimatedPriceWon <= RESTRICTED_AREA_PRICE_TIER_LOW_WON) return RESTRICTED_AREA_CAP_BELOW_15EOK;
+  if (estimatedPriceWon <= RESTRICTED_AREA_PRICE_TIER_HIGH_WON) return RESTRICTED_AREA_CAP_15_TO_25EOK;
+  return RESTRICTED_AREA_CAP_ABOVE_25EOK;
 }
 
 /**

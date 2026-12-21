@@ -124,16 +124,17 @@ export function explainMortgageLimit(
 ): string {
   const region = getRegion(regionCode);
   const firstTime = answers.housingStatus === "none" && answers.firstTimeBuyer;
-  const ltv = Math.round(getLtvPercent(answers.housingStatus, region.regulated, firstTime) * 100);
+  const ltv = Math.round(getLtvPercent(answers.housingStatus, region, firstTime) * 100);
   const bangongje = getBangongjeWon(regionCode);
   const areaLabel = region.regulated ? "규제지역" : "비규제지역";
+  if (ltv === 0) return "수도권·규제지역에서는 2주택 이상이면 집을 살 때 주담대를 받을 수 없어요(LTV 0%).";
   switch (f.bindingFactor) {
     case "ltv":
       return `${areaLabel} LTV ${ltv}%(집값의 ${ltv}%) − 방공제 ${formatKoreanWon(bangongje)}까지만 대출돼요.`;
     case "dsr":
       return `집값 기준(LTV ${ltv}%)으론 더 나오지만, 소득 기준(DSR 40%, 스트레스 금리 반영) 한도에 먼저 걸려요.`;
     case "regionCap":
-      return "수도권 규제지역 가격구간별 주담대 상한(15억 이하 6억 등)에 걸려요.";
+      return "수도권·규제지역의 집값별 주담대 상한(15억 이하 6억, 25억 이하 4억, 초과 2억)에 걸려요.";
     case "firstTimeBuyerCap":
       return "생애최초 주담대 상한 6억에 걸려요.";
   }

@@ -64,6 +64,8 @@ export type LimitBreakdown = {
 export type RateContext = {
   ltvPercent: number; // 예: 0.5 = 50%
   regionRegulated: boolean;
+  /** 수도권 또는 규제지역 — 스트레스 금리·생애최초·다주택·가격별 상한 규제가 적용되는 곳 */
+  loanRestricted: boolean;
   firstTimeBuyer: boolean;
   baseRatePercent: number;
   stressAddonPercent: number;
