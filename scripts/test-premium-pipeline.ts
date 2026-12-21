@@ -135,6 +135,16 @@ const index: ComplexIndexEntry[] = [
   check("자금 묶음 순서: 가능한 곳 먼저", r.complexes.map((c) => c.funding.shortfallWon > 0).join().match(/^(false,?)*(true,?)*$/) !== null);
   check("비중 표시 합 100", r.scoreShares.reduce((x, y) => x + y.percent, 0) === 100, JSON.stringify(r.scoreShares));
 
+  // 준공 조건
+  const ages = [cx({ aptSeq: "NEW", buildYear: 2021 }), cx({ aptSeq: "OLD", buildYear: 1990 }), cx({ aptSeq: "OLDFAR", buildYear: 1990, lat: 36.5 }), cx({ aptSeq: "NOYEAR", buildYear: null })];
+  const runAge = (maxAgeYears: number | null) =>
+    runPremiumPipeline(ages, { answers: { ...answers, maxAgeYears }, workplace: { lat: 37.4979, lng: 127.0276, label: "강남역" }, commuteLimitMinutes: 60, getCommute: async () => ({ minutes: 40, transfers: 0 }), now: new Date("2026-12-20T00:00:00Z") });
+  const age5 = await runAge(5);
+  check("준공 5년 이내만(2021년 포함), 연도 모르면 제외", age5.complexes.map((c) => c.name).join() === "NEW");
+  check("결과 적으면 안내, 거리 밖은 세지 않음", age5.ageNotice?.includes("2곳") === true, age5.ageNotice ?? "");
+  const ageAny = await runAge(null);
+  check("상관없음이면 거르지 않음", ageAny.complexes.length === 3 && ageAny.ageNotice === null);
+
   // 후보 많을 때: 묶음별 상한, 호출 상한, 한쪽이 모자라면 다른 쪽에 배분
   const many = [
     ...Array.from({ length: 40 }, (_, i) => cx({ aptSeq: `R${i}`, sggCd: "11350", sggNm: "노원구", regionCode: "seoul-nowon", regulated: true, lat: 37.6 + i * 0.0001 })),

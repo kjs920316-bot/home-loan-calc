@@ -205,6 +205,7 @@ export default function PremiumReportView({ report }: { report: PremiumReport })
             </li>
           ))}
         </ol>
+        {report.ageNotice && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{report.ageNotice}</p>}
       </section>
 
       <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">

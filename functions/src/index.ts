@@ -302,7 +302,8 @@ export const diagnosePlus = onCall(
       !(a.desiredPriceMaxWon > 0) ||
       a.desiredPriceMinWon > a.desiredPriceMaxWon ||
       !(a.cashWon >= 0) ||
-      !(a.annualGrossIncomeWon >= 0)
+      !(a.annualGrossIncomeWon >= 0) ||
+      (a.maxAgeYears != null && !(a.maxAgeYears > 0))
     ) {
       throw new HttpsError("invalid-argument", "answers(보유현금·세전소득·희망 가격대)가 올바르지 않습니다.");
     }

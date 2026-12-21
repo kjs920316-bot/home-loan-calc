@@ -39,6 +39,7 @@ export const SAMPLE_REPORT: PremiumReport = {
     },
   ],
   commuteLimitMinutes: 60,
+  ageNotice: null,
   funnel: [
     { label: "서울·경기·인천 단지", count: 9_800 },
     { label: "희망 가격대", count: 1_240 },

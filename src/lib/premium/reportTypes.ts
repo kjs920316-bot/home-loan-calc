@@ -104,6 +104,8 @@ export interface PremiumReport {
   scoreShares: { label: string; percent: number }[];
   /** 필터 단계별로 몇 개가 남았는지 — "왜 이것들인지"의 근거 */
   funnel: { label: string; count: number }[];
+  /** 준공 조건 때문에 결과가 적을 때 안내. 없으면 null */
+  ageNotice: string | null;
   caveats: string[];
   sources: string[];
 }

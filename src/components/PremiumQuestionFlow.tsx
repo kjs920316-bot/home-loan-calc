@@ -15,6 +15,7 @@ import {
   PriorityTag,
   AREA_BAND_LABEL,
   AreaBand,
+  MAX_AGE_CHOICES,
 } from "@/lib/premium/types";
 import MoneyInput from "./MoneyInput";
 import StepShell from "./ui/StepShell";
@@ -24,7 +25,7 @@ import PremiumReportScreen from "./premium/PremiumReportScreen";
 import { requestPremiumReport } from "@/lib/premium/api";
 import type { PremiumReport } from "@/lib/premium/reportTypes";
 
-type StepKind = "priority" | "workplace" | "intent" | "housing" | "cash" | "income" | "price" | "structure";
+type StepKind = "priority" | "workplace" | "intent" | "housing" | "cash" | "income" | "price" | "structure" | "age";
 
 type HousingChoice = { label: string; housingStatus: HousingStatus; firstTimeBuyer: boolean };
 
@@ -36,7 +37,7 @@ const HOUSING_CHOICES: HousingChoice[] = [
 ];
 
 // 직장 역은 모두에게 받는다(사용자 결정 2026-12-20) — 통근은 가중치가 아니라 필터라서. 재택 등은 "상관없음" 선택.
-const STEPS: StepKind[] = ["priority", "workplace", "intent", "housing", "cash", "income", "price", "structure"];
+const STEPS: StepKind[] = ["priority", "workplace", "intent", "housing", "cash", "income", "price", "structure", "age"];
 
 function togglePriorityTag(current: PriorityTag[], tag: PriorityTag): PriorityTag[] {
   if (current.includes(tag)) return current.filter((t) => t !== tag);
@@ -157,6 +158,7 @@ export default function PremiumQuestionFlow() {
               {formatEokwon(answers.desiredPriceMaxWon, 1)}
             </li>
             <li>희망 평형: {AREA_BAND_LABEL[answers.areaBand]}</li>
+            <li>준공: {MAX_AGE_CHOICES.find((c) => c.years === answers.maxAgeYears)?.label}</li>
           </ul>
         </section>
 
@@ -445,7 +447,6 @@ export default function PremiumQuestionFlow() {
           title="원하는 평형은 어느 정도인가요?"
           onBack={back}
           onNext={next}
-          nextLabel="입력 완료"
         >
           <div className="space-y-2">
             {(Object.keys(AREA_BAND_LABEL) as AreaBand[]).map((band) => (
@@ -462,6 +463,34 @@ export default function PremiumQuestionFlow() {
             실거래 자료엔 방·화장실 개수가 없어서 평형(전용면적)으로만 골라드려요. 같은 평형이라도 신축
             59㎡는 방3·화장실2, 구축은 방2~3·화장실1처럼 단지마다 다르니, 리포트에 나온 단지의 평면도를
             직접 확인해 주세요.
+          </p>
+        </StepShell>
+      );
+
+    case "age":
+      return (
+        <StepShell
+          key={clampedStep}
+          step={clampedStep + 1}
+          totalSteps={totalSteps}
+          title="준공된 지 몇 년 이내를 원하세요?"
+          onBack={back}
+          onNext={next}
+          nextLabel="입력 완료"
+        >
+          <div className="space-y-2">
+            {MAX_AGE_CHOICES.map((c) => (
+              <OptionButton
+                key={c.label}
+                selected={answers.maxAgeYears === c.years}
+                onClick={() => setAnswers({ ...answers, maxAgeYears: c.years })}
+              >
+                {c.label}
+              </OptionButton>
+            ))}
+          </div>
+          <p className="text-xs text-slate-400">
+            짧게 고를수록 후보가 크게 줄어요. 결과가 적으면 조건을 넓혔을 때 몇 곳이 더 있는지 알려드려요.
           </p>
         </StepShell>
       );

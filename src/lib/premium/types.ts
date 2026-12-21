@@ -53,6 +53,14 @@ export const AREA_BAND_RANGE: Record<AreaBand, [number, number]> = {
   any: [20, 300],
 };
 
+/** 준공 몇 년 이내 — 점수가 아니라 거르는 조건(사용자 결정 2026-12-21). null = 상관없음 */
+export const MAX_AGE_CHOICES: { years: number | null; label: string }[] = [
+  { years: null, label: "상관없음" },
+  { years: 30, label: "30년 이내" },
+  { years: 15, label: "15년 이내" },
+  { years: 5, label: "5년 이내" },
+];
+
 /** 유료 "부동산 매매진단 플러스" 기능의 입력값. 무료 계산기(Answers)와는 별개로, 기존 계산기 값을 캐리오버하지 않고 새로 입력받는다. */
 export interface PremiumAnswers {
   /** 1~2순위, 순서가 우선순위. 최대 2개. */
@@ -86,6 +94,8 @@ export interface PremiumAnswers {
   /** 생애최초 여부(무주택일 때만 의미) — 서울 LTV 40% → 70% */
   firstTimeBuyer: boolean;
   areaBand: AreaBand;
+  /** 준공 N년 이내만(연 단위: 올해 − 준공연도 ≤ N). null이면 거르지 않음 */
+  maxAgeYears: number | null;
 }
 
 export const DEFAULT_PREMIUM_ANSWERS: PremiumAnswers = {
@@ -102,4 +112,5 @@ export const DEFAULT_PREMIUM_ANSWERS: PremiumAnswers = {
   housingStatus: "none",
   firstTimeBuyer: false,
   areaBand: "any",
+  maxAgeYears: null,
 };

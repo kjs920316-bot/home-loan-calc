@@ -128,6 +128,11 @@ export function commuteScore(minutes: number): number {
   return Math.max(0, 100 - 20 * Math.max(0, Math.ceil(minutes / 15) - 1));
 }
 
+/** 준공 N년 이내인지(연 단위). 준공연도를 모르면 false */
+export function withinAge(buildYear: number | null, maxAgeYears: number, now: Date): boolean {
+  return buildYear !== null && buildYear > 0 && now.getFullYear() - buildYear <= maxAgeYears;
+}
+
 /** 손바뀜률(%) = 최근 12개월 거래건수 ÷ 세대수. 화면 표시와 점수가 어긋나지 않게 둘 다 소수 첫째 자리로 반올림한 값을 쓴다. */
 export function turnoverPercent(deals12m: number, households: number): number {
   return Math.round((deals12m / households) * 1000) / 10;
@@ -226,8 +231,15 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   funnel.push({ label: "희망 가격대·평형", count: priced.length });
 
   // 2. 500세대 이상
-  const big = priced.filter((p) => p.c.households >= MIN_HOUSEHOLDS);
-  funnel.push({ label: `${MIN_HOUSEHOLDS}세대 이상`, count: big.length });
+  const bigAll = priced.filter((p) => p.c.households >= MIN_HOUSEHOLDS);
+  funnel.push({ label: `${MIN_HOUSEHOLDS}세대 이상`, count: bigAll.length });
+
+  // 2-1. 준공 연한(고른 경우만). 준공연도를 모르는 단지는 조건을 확인할 수 없어 뺀다
+  const maxAge = answers.maxAgeYears;
+  const big = maxAge === null ? bigAll : bigAll.filter((p) => withinAge(p.c.buildYear, maxAge, now));
+  const tooOld = maxAge === null ? [] : bigAll.filter((p) => !big.includes(p));
+  let olderReachable = tooOld.length;
+  if (maxAge !== null) funnel.push({ label: `준공 ${maxAge}년 이내`, count: big.length });
 
   // 3. 점수(후보 안 백분위)
   const turnovers = big.map((p) => p.turnover).sort((a, b) => a - b);
@@ -256,6 +268,9 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       p.score = scoreOf(tags, p.pct, input.shareRule);
       return km <= maxKm;
     });
+    olderReachable = tooOld.filter(
+      (p) => p.c.lat !== null && p.c.lng !== null && haversineDistanceMeters({ lat: p.c.lat, lng: p.c.lng }, workplace) / 1000 <= maxKm
+    ).length;
     funnel.push({ label: `직선 ${Math.round(maxKm)}km 이내`, count: near.length });
     pools = split(near);
     // 묶음마다 절반씩, 한쪽 후보가 모자라면 남는 만큼 다른 쪽에
@@ -301,6 +316,10 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
     candidateCounts: { affordable: candidateCounts[0], needsExtra: candidateCounts[1] },
     scoreShares: displayShares(shares),
     funnel,
+    ageNotice:
+      maxAge !== null && group.length < GROUP_SIZE && olderReachable > 0
+        ? `준공 ${maxAge}년 이내 조건 때문에 결과가 적어요. 조건을 넓히면 같은 가격대·평형의 후보가 ${olderReachable}곳 더 있어요${workplace ? "(통근시간 확인 전)" : ""}.`
+        : null,
     caveats: REPORT_CAVEATS,
     sources: REPORT_SOURCES,
     };
@@ -402,6 +421,7 @@ function inputSummary(a: PremiumAnswers, workplace: Workplace | null): string {
     housing,
     workplace ? `직장 ${workplace.label}` : "출퇴근 조건 없음",
     a.areaBand === "any" ? "평형 상관없음" : AREA_BAND_LABEL[a.areaBand],
+    a.maxAgeYears === null ? "" : `준공 ${a.maxAgeYears}년 이내`,
   ]
     .filter(Boolean)
     .join(" · ");

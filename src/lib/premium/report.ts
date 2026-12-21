@@ -59,6 +59,7 @@ export function buildReportPrompt(input: {
     `보유현금: ${formatEokwon(answers.cashWon)}`,
     `매수 희망 가격대: ${formatEokwon(answers.desiredPriceMinWon)} ~ ${formatEokwon(answers.desiredPriceMaxWon)}`,
     `희망 평형: ${AREA_BAND_LABEL[answers.areaBand]}`,
+    `준공 연한: ${answers.maxAgeYears === null ? "상관없음" : `${answers.maxAgeYears}년 이내`}`,
   ];
 
   const complexLines = ranked.map(describeComplex);
