@@ -38,10 +38,13 @@ export interface ReportComplex {
   summary: string;
 
   price: {
-    /** 최근 N개월 해제 제외 실거래 중앙가 */
-    medianWon: number;
+    /** 표시 가격 — 최근 3개월 월평균 가중평균(0.4/0.3/0.3), 3개월 거래 없으면 6개월 중앙값 */
+    priceWon: number;
+    /** 가격 계산에 쓴 거래 건수(해제 제외) */
     dealCount: number;
-    periodMonths: number;
+    /** 박스플롯(IQR) 기준으로 뺀 거래 건수 */
+    outlierCount: number;
+    method: "weighted3m" | "median6m";
   };
 
   /** 이 단지 중앙가 기준 자금 계산표(주담대·보유현금·부족분) — calc.ts와 같은 로직 */

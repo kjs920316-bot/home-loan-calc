@@ -53,3 +53,6 @@ next-env.d.ts
 
 # 외부 공유 금지 유료 자료(참고용) — 절대 커밋하지 않음
 /buyzip_*/
+
+# 세대수 seed 원본(커밋 안 함, scripts/build-kapt-seed.ts 입력)
+/서울시 공동주택 아파트 정보.json

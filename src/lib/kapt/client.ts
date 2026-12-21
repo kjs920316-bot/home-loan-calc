@@ -29,6 +29,11 @@ export interface KaptBasic {
   jibun: string;
   doroJuso: string;
   useDate: string;
+  /** 파일 seed에서 온 WGS84 좌표(서울시 파일만) — juso 좌표 매칭 실패 시 대체용 */
+  lat?: number;
+  lng?: number;
+  /** 어디서 왔는지 — 없으면 K-apt API */
+  source?: "api" | "seoul-file" | "gg-file";
 }
 
 const LIST_URL = "https://apis.data.go.kr/1613000/AptListService4/getSidoAptList4";
@@ -77,13 +82,14 @@ export async function fetchSidoKaptList(apiKey: string, sidoCode: "11" | "41"): 
  */
 export function parseKaptAddr(addr: string): { umdNm: string; jibun: string } {
   const tokens = addr.trim().split(/\s+/);
-  const jibunIdx = tokens.findIndex((t, i) => i >= 2 && /^(산)?\d+(-\d+)?$/.test(t));
+  // "2073-"처럼 부번 없이 하이픈만 붙은 지번이 경기 자료에 305건 있음(2026-12-21) → 하이픈 무시
+  const jibunIdx = tokens.findIndex((t, i) => i >= 2 && /^(산)?\d+(-\d*)?$/.test(t));
   if (jibunIdx < 1) return { umdNm: "", jibun: "" };
   const prev = tokens[jibunIdx - 1];
   const prev2 = tokens[jibunIdx - 2] ?? "";
   // 리(里) 앞에 읍/면이 있으면 RTMS처럼 "읍 리"로 묶는다
   const umdNm = /리$/.test(prev) && /[읍면]$/.test(prev2) ? `${prev2} ${prev}` : prev;
-  return { umdNm, jibun: tokens[jibunIdx] };
+  return { umdNm, jibun: tokens[jibunIdx].replace(/-$/, "") };
 }
 
 export function toKaptBasic(item: any): KaptBasic {

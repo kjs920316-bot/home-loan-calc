@@ -34,9 +34,23 @@ export function parseRtmsItems(xml: string): RtmsItem[] {
       dealingGbn: extractTag(block, "dealingGbn"),
       cdealType: extractTag(block, "cdealType"),
       cdealDay: extractTag(block, "cdealDay"),
+      roadNm: extractTag(block, "roadNm"),
+      roadNmSggCd: extractTag(block, "roadNmSggCd"),
+      roadNmBonbun: extractTag(block, "roadNmBonbun"),
+      roadNmBubun: extractTag(block, "roadNmBubun"),
     });
   }
   return items;
+}
+
+/** 도로명주소 연결 키. 형식은 src/lib/kapt/join.ts roadKeyFromAddress와 같아야 한다. */
+export function rtmsRoadKey(raw: Pick<RtmsItem, "roadNm" | "roadNmSggCd" | "roadNmBonbun" | "roadNmBubun" | "aptSeq">): string {
+  const roadNm = (raw.roadNm ?? "").replace(/\s+/g, "");
+  const bon = parseInt(raw.roadNmBonbun ?? "", 10);
+  if (!roadNm || !Number.isFinite(bon) || bon <= 0) return "";
+  const bu = parseInt(raw.roadNmBubun ?? "", 10) || 0;
+  const sgg = (raw.roadNmSggCd ?? "").trim() || (raw.aptSeq ?? "").split("-")[0];
+  return `${sgg}|${roadNm}|${bon}|${bu}`;
 }
 
 export function normalizeItem(raw: RtmsItem): RtmsParsedItem {
@@ -56,5 +70,6 @@ export function normalizeItem(raw: RtmsItem): RtmsParsedItem {
     floor: Number.isFinite(floor) ? floor : null,
     // cdealType이 비어있지 않으면(보통 "해제") 계약 해제된 거래입니다.
     isCancelled: raw.cdealType.trim().length > 0,
+    roadKey: rtmsRoadKey(raw),
   };
 }

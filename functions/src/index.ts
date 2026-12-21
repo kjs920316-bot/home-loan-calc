@@ -12,7 +12,8 @@ import { getStorage } from "firebase-admin/storage";
 import { joinKaptToRtms } from "./lib/kapt/join";
 import { loadComplexIndex, runComplexIndexBatch } from "./complexIndexBatch";
 import { runPremiumPipeline, Workplace } from "./lib/premium/pipeline";
-import { KAPT_CACHE_PATH, KaptCacheFile, runKaptBatch } from "./kaptBatch";
+import { runKaptBatch } from "./kaptBatch";
+import { loadMergedKapt } from "./kaptSeed";
 import { fetchAllAcademyItems } from "./lib/academy/client";
 import { buildRoadAddressIndex, countExamPrepByDong } from "./lib/academy/aggregate";
 import { JusoRegionKey } from "./lib/geo/jusoRegion";
@@ -196,8 +197,14 @@ export const testRtmsBatchNow = onCall(
 );
 
 /** 매일 05:00: 캐시에 없거나 30일 지난 단지만 조회. 일일 한도에 걸리면 부분 저장 후 다음 날 이어감 → 캐시가 차면 목록 2회 호출만 함. */
+/**
+ * K-apt는 서울 리전에서 실행한다: us-central1에선 기본정보 호출 99%가 `04 HTTP_ERROR`(2026-12-21 05:00 실행
+ * 2,948호출 중 성공 42), 같은 시각 국내 IP·asia-northeast3에선 전부 성공 → 해외 IP 차단으로 판단.
+ */
+const KAPT_REGION = "asia-northeast3";
+
 export const dailyKaptCache = onSchedule(
-  { schedule: "every day 05:00", timeZone: "Asia/Seoul", secrets: [molitRtmsApiKey], timeoutSeconds: 1800, memory: "512MiB" },
+  { region: KAPT_REGION, schedule: "every day 05:00", timeZone: "Asia/Seoul", secrets: [molitRtmsApiKey], timeoutSeconds: 1800, memory: "512MiB" },
   async () => {
     const result = await runKaptBatch(molitRtmsApiKey.value());
     console.log("[dailyKaptCache]", JSON.stringify(result));
@@ -206,7 +213,7 @@ export const dailyKaptCache = onSchedule(
 
 /** 테스트 전용: K-apt 캐시를 지금 바로 채운다. 검증 후 삭제할 것. */
 export const testKaptBatchNow = onCall(
-  { secrets: [molitRtmsApiKey], timeoutSeconds: 1800, memory: "512MiB" },
+  { region: KAPT_REGION, secrets: [molitRtmsApiKey], timeoutSeconds: 1800, memory: "512MiB" },
   async () => runKaptBatch(molitRtmsApiKey.value())
 );
 
@@ -214,10 +221,8 @@ export const testKaptBatchNow = onCall(
 export const testKaptJoin = onCall({ timeoutSeconds: 300, memory: "1GiB" }, async () => {
   const bucket = getStorage().bucket();
   const [rBuf] = await bucket.file(RTMS_SNAPSHOT_PATH).download();
-  const [kBuf] = await bucket.file(KAPT_CACHE_PATH).download();
   const snap = JSON.parse(rBuf.toString("utf8")) as RtmsSnapshotFile;
-  const kcache = JSON.parse(kBuf.toString("utf8")) as KaptCacheFile;
-  const kapt = Object.values(kcache.complexes);
+  const { kapt, fromApi, fromSeed } = await loadMergedKapt();
   const rtms = snap.sigungu.flatMap((s) => s.complexes);
   const joined = joinKaptToRtms(rtms, kapt);
 
@@ -248,7 +253,9 @@ export const testKaptJoin = onCall({ timeoutSeconds: 300, memory: "1GiB" }, asyn
   const big = [...joined.values()].filter((j) => j.households >= 500).length;
   const kaptSggPrefixes = [...new Set(kapt.map((k) => k.bjdCode.slice(0, 5)))].sort();
   return {
-    kaptCached: kapt.length,
+    kaptTotal: kapt.length,
+    fromApi,
+    fromSeed,
     rtmsComplexes: rtms.length,
     joined: joined.size,
     joinRatio: Math.round((joined.size / rtms.length) * 1000) / 10,
@@ -262,12 +269,15 @@ export const testKaptJoin = onCall({ timeoutSeconds: 300, memory: "1GiB" }, asyn
   };
 });
 
-/** 매주 월 07:00 — 06:00 실거래 스냅샷 뒤에 단지 색인(세대수·좌표·학원 백분위)을 다시 만든다. */
-export const weeklyComplexIndex = onSchedule(
-  { schedule: "every monday 07:00", timeZone: "Asia/Seoul", secrets: [neisApiKey], timeoutSeconds: 1800, memory: "4GiB" },
+/**
+ * 매일 07:00 — 05:00 K-apt 세대수, (월요일) 06:00 실거래 스냅샷 뒤에 단지 색인을 다시 만든다.
+ * 세대수 캐시가 며칠에 걸쳐 차므로 매일 돌려야 리포트에 바로 반영된다(약 5분, 4GiB).
+ */
+export const dailyComplexIndex = onSchedule(
+  { schedule: "every day 07:00", timeZone: "Asia/Seoul", secrets: [neisApiKey], timeoutSeconds: 1800, memory: "4GiB" },
   async () => {
     const result = await runComplexIndexBatch(neisApiKey.value());
-    console.log("[weeklyComplexIndex]", JSON.stringify(result));
+    console.log("[dailyComplexIndex]", JSON.stringify(result));
   }
 );
 
@@ -296,7 +306,7 @@ export const diagnosePlus = onCall(
     ) {
       throw new HttpsError("invalid-argument", "answers(보유현금·세전소득·희망 가격대)가 올바르지 않습니다.");
     }
-    const st = a.priorityTags?.includes("commute") ? a.workplaceStation : null;
+    const st = a.commuteNotNeeded ? null : (a.workplaceStation ?? null);
     if (st && !(Math.abs(st.lat - 37.5) < 1.5 && Math.abs(st.lng - 127) < 1.5)) {
       throw new HttpsError("invalid-argument", "직장 역 좌표가 수도권 범위 밖입니다.");
     }
@@ -323,8 +333,7 @@ export const diagnosePlus = onCall(
             return { minutes: null, transfers: null };
           }
         },
-      },
-      index.recentMonths.length
+      }
     );
     return { report, indexGeneratedAt: index.generatedAt, rtmsGeneratedAt: index.rtmsGeneratedAt, kakaoErrors };
   }
@@ -341,3 +350,4 @@ export const searchStation = onCall({ secrets: [kakaoRestApiKey], timeoutSeconds
     throw new HttpsError("unavailable", "역 검색에 실패했어요. 잠시 후 다시 시도해 주세요.");
   }
 });
+

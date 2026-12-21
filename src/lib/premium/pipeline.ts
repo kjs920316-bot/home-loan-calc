@@ -1,7 +1,7 @@
 /**
  * 요청 시점 파이프라인(가안, 2026-12-20). 단지 색인(complexIndex) + 사용자 입력 → PremiumReport.
  *
- *  1. 희망 가격대 × 평형(전용면적 구간): 단지·면적 칸의 최근 6개월 실거래 중앙가가 가격대 안
+ *  1. 희망 가격대 × 평형(전용면적 구간): 단지·면적 칸의 최근 3개월 가중평균가(0.4/0.3/0.3)가 가격대 안
  *  2. 500세대 이상(사용자 결정 2026-12-19)
  *  3. 점수: 학원 백분위 / 회전율(연 거래÷세대수) / 가격흐름 — 후보 안에서 백분위, 우선순위 태그로 가중
  *  4. 직장 입력 시: 직선거리 사전 컷 → 점수 높은 순으로 카카오 실시간 조회(호출 상한) → 통근 X분 이내
@@ -16,6 +16,7 @@ import { haversineDistanceMeters } from "../geo/haversine";
 import { getRegion } from "../regulations";
 import { computeFundingAtPrice, explainMortgageLimit } from "./funding";
 import type { ComplexIndexEntry } from "./complexIndex";
+import { areaPrice, type AreaPrice } from "../rtms/batch";
 import type { FundingOverview, PremiumReport, ReportComplex } from "./reportTypes";
 import { AREA_BAND_LABEL, AREA_BAND_RANGE, PRIORITY_TAGS, type PremiumAnswers, type PriorityTag } from "./types";
 
@@ -35,6 +36,7 @@ export const REPORT_CAVEATS = [
   "대출 한도는 실거래가로 계산했습니다. 은행은 KB시세로 판단하므로, 특히 15억·25억 경계 근처 단지는 실제 한도가 다를 수 있습니다.",
   "주담대는 1금융권 DSR 40%, 금리 4.5%+스트레스 금리, 30년, 방공제 적용(모기지보험 미가입) 기준 추정치입니다. 실제 한도는 은행 심사로 정해집니다.",
   "부족분에는 신용대출이 아직 반영되지 않았습니다. 신용대출도 DSR에 포함되므로 주담대를 많이 받을수록 신용대출 여유는 줄어듭니다.",
+  "표시 가격은 같은 단지·같은 평형의 최근 3개월 실거래를 박스플롯(사분위 범위 1.5배) 기준으로 극단값을 뺀 뒤, 최근 달 40%·나머지 두 달 30%씩 가중평균한 값입니다. 신고 지연 때문에 가장 최근 달은 약 두 달 전입니다.",
   "가격흐름은 같은 단지·같은 평형끼리 비교한 값이며, 표본이 적으면 시군구 값과 섞어 표시합니다.",
   "학원 수는 교육청에 등록된 '입시·검정 및 보습' 학원 기준이며 학교 정보는 포함하지 않습니다.",
   "통근시간은 조회 시점의 카카오 대중교통 경로 기준이며 출퇴근 혼잡은 반영되지 않습니다.",
@@ -73,26 +75,31 @@ interface Candidate {
   c: ComplexIndexEntry;
   areaM2: number;
   priceWon: number;
+  /** 표시 가격 계산에 쓴 거래 건수 */
   recentCount: number;
+  priceMethod: AreaPrice["method"];
+  outlierCount: number;
   turnover: number;
   score: number;
   pct: { academy: number | null; turnover: number; trend: number | null };
   commute?: CommuteResult;
 }
 
-/** 가격대·면적에 맞는 칸 중 최근 거래가 가장 많은 칸(대표 평형). 없으면 null. */
+/**
+ * 평형 범위 안에서 표시 가격(areaPrice)이 희망 가격대 안인 칸 중, 최근 6개월 거래가 가장 많은 칸(대표 평형).
+ * 동률이면 넓은 평형. 없으면 null.
+ */
 export function pickAreaCell(c: ComplexIndexEntry, minWon: number, maxWon: number, range: [number, number]) {
-  const cells = c.areas.filter(
-    (a) =>
-      a.areaM2 >= range[0] &&
-      a.areaM2 <= range[1] &&
-      a.recentCount >= 1 &&
-      a.recentMedianWon !== null &&
-      a.recentMedianWon >= minWon &&
-      a.recentMedianWon <= maxWon
-  );
-  if (cells.length === 0) return null;
-  return cells.reduce((best, a) => (a.recentCount > best.recentCount || (a.recentCount === best.recentCount && a.areaM2 > best.areaM2) ? a : best));
+  let best: { areaM2: number; recentCount: number; price: AreaPrice } | null = null;
+  for (const a of c.areas) {
+    if (a.areaM2 < range[0] || a.areaM2 > range[1]) continue;
+    const price = areaPrice(a);
+    if (!price || price.priceWon < minWon || price.priceWon > maxWon) continue;
+    if (!best || a.recentCount > best.recentCount || (a.recentCount === best.recentCount && a.areaM2 > best.areaM2)) {
+      best = { areaM2: a.areaM2, recentCount: a.recentCount, price };
+    }
+  }
+  return best;
 }
 
 /** 값 배열 안에서 v의 백분위(0~100, 클수록 좋음). 동점은 중간 순위. */
@@ -122,7 +129,7 @@ function topPercentLabel(pct: number) {
   return `상위 ${Math.max(1, 100 - pct)}%`;
 }
 
-export async function runPremiumPipeline(index: ComplexIndexEntry[], input: PipelineInput, months = 6): Promise<PremiumReport> {
+export async function runPremiumPipeline(index: ComplexIndexEntry[], input: PipelineInput): Promise<PremiumReport> {
   const { answers, workplace, commuteLimitMinutes } = input;
   const now = input.now ?? new Date();
   const range = AREA_BAND_RANGE[answers.areaBand];
@@ -136,8 +143,10 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
     priced.push({
       c,
       areaM2: cell.areaM2,
-      priceWon: cell.recentMedianWon!,
-      recentCount: cell.recentCount,
+      priceWon: cell.price.priceWon,
+      recentCount: cell.price.count,
+      priceMethod: cell.price.method,
+      outlierCount: cell.price.outlierCount,
       turnover: c.deals12m / c.households,
       score: 0,
       pct: { academy: null, turnover: 0, trend: null },
@@ -188,7 +197,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
 
   // 5. 리포트 단지 카드(순위 대신 가격순)
   group.sort((a, b) => a.priceWon - b.priceWon);
-  const complexes = group.map((p) => toReportComplex(p, answers, workplace, months, now));
+  const complexes = group.map((p) => toReportComplex(p, answers, workplace, now));
 
   return {
     generatedAt: now.toISOString(),
@@ -205,7 +214,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   };
 }
 
-function toReportComplex(p: Candidate, answers: PremiumAnswers, workplace: Workplace | null, months: number, now: Date): ReportComplex {
+function toReportComplex(p: Candidate, answers: PremiumAnswers, workplace: Workplace | null, now: Date): ReportComplex {
   const c = p.c;
   const funding = computeFundingAtPrice(p.priceWon, answers, c.regionCode);
   const turnoverPct = Math.round(p.turnover * 1000) / 10;
@@ -228,7 +237,8 @@ function toReportComplex(p: Candidate, answers: PremiumAnswers, workplace: Workp
   const age = c.buildYear ? now.getFullYear() - c.buildYear : null;
   if (age !== null && age >= 30) weaknesses.push(`준공 ${age}년차`);
   if (funding.shortfallWon > 0) weaknesses.push(`현금+주담대 외 부족분 약 ${formatEokwon(funding.shortfallWon, 1)}`);
-  if (p.recentCount < 2) weaknesses.push(`이 평형 최근 ${months}개월 거래 ${p.recentCount}건(가격 표본 적음)`);
+  if (p.priceMethod === "median6m") weaknesses.push(`이 평형 최근 3개월 거래 없음(6개월 중앙값으로 표시)`);
+  else if (p.recentCount < 2) weaknesses.push(`이 평형 최근 3개월 거래 ${p.recentCount}건(가격 표본 적음)`);
 
   return {
     name: c.name,
@@ -242,7 +252,7 @@ function toReportComplex(p: Candidate, answers: PremiumAnswers, workplace: Workp
         .slice(0, 2)
         .map((s) => s.label)
         .join(", ") || "지표가 후보 중 모두 중간 이하(가격·통근 조건으로 포함)",
-    price: { medianWon: p.priceWon, dealCount: p.recentCount, periodMonths: months },
+    price: { priceWon: p.priceWon, dealCount: p.recentCount, outlierCount: p.outlierCount, method: p.priceMethod },
     funding,
     commute:
       workplace && p.commute && p.commute.minutes !== null
@@ -279,7 +289,7 @@ function inputSummary(a: PremiumAnswers, workplace: Workplace | null): string {
     `보유현금 ${formatEokwon(a.cashWon, 1)}`,
     `세전 연소득 ${formatKoreanWon(a.annualGrossIncomeWon)}`,
     housing,
-    workplace ? `직장 ${workplace.label}` : null,
+    workplace ? `직장 ${workplace.label}` : "출퇴근 조건 없음",
     a.areaBand === "any" ? "평형 상관없음" : AREA_BAND_LABEL[a.areaBand],
   ]
     .filter(Boolean)

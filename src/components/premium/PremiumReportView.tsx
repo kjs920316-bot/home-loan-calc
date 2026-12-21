@@ -113,7 +113,7 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
       <div className="text-xs text-slate-400">{c.dongLabel}</div>
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-base font-bold text-[#10182c]">{c.name}</h3>
-        <span className="shrink-0 text-base font-bold text-blue-700">{eok(c.price.medianWon)}</span>
+        <span className="shrink-0 text-base font-bold text-blue-700">{eok(c.price.priceWon)}</span>
       </div>
       <div className="mt-0.5 flex justify-between text-xs text-slate-500">
         <span>
@@ -121,7 +121,7 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
           {c.exclusiveAreaM2}㎡(약 {Math.round(c.exclusiveAreaM2 / 3.3058)}평)
         </span>
         <span>
-          최근 {c.price.periodMonths}개월 중앙값 · {c.price.dealCount}건
+          {c.price.method === "weighted3m" ? "최근 3개월 가중평균" : "최근 6개월 중앙값"} · {c.price.dealCount}건{c.price.outlierCount > 0 ? ` (특이값 ${c.price.outlierCount}건 제외)` : ""}
         </span>
       </div>
       <p className="mt-2 text-sm text-slate-700">{c.summary}</p>

@@ -59,9 +59,11 @@ export interface PremiumAnswers {
   priorityTags: PriorityTag[];
   /**
    * 회사에서 가장 가까운 역(사용자 결정 2026-12-20). 카카오 장소검색(지하철역)으로 고른 좌표 —
-   * 저장하지 않고 이번 리포트 요청에만 쓴다. priorityTags에 "commute"가 있을 때만 받는다.
+   * 저장하지 않고 이번 리포트 요청에만 쓴다. 모든 사용자에게 받는다(2026-12-20).
    */
   workplaceStation: WorkplaceStation | null;
+  /** 재택 등 출퇴근 조건 없음 — true면 workplaceStation 없이 통근 필터를 건너뛴다 */
+  commuteNotNeeded: boolean;
   /** 통근 허용 시간(분) — 이 시간 안에 닿는 단지만 남긴다 */
   commuteLimitMinutes: number;
   intent: BuyerIntent;
@@ -89,6 +91,7 @@ export interface PremiumAnswers {
 export const DEFAULT_PREMIUM_ANSWERS: PremiumAnswers = {
   priorityTags: [],
   workplaceStation: null,
+  commuteNotNeeded: false,
   commuteLimitMinutes: 60,
   intent: "liveIn",
   incomeType: "solo",

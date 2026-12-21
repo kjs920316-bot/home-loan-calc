@@ -11,7 +11,7 @@ import {
   buildCoordIndex,
 } from "./lib/premium/complexIndex";
 import { RTMS_SNAPSHOT_PATH, RtmsSnapshotFile } from "./rtmsBatch";
-import { KAPT_CACHE_PATH, KaptCacheFile } from "./kaptBatch";
+import { loadMergedKapt } from "./kaptSeed";
 
 /**
  * 주 1회 단지 색인 생성: RTMS 스냅샷 + K-apt 세대수 + juso 좌표 + NEIS 학원(동 백분위)을 합쳐
@@ -33,7 +33,7 @@ async function readJson<T>(path: string): Promise<T> {
 export async function runComplexIndexBatch(neisApiKey: string, now = new Date()) {
   const startedAt = Date.now();
   const snap = await readJson<RtmsSnapshotFile>(RTMS_SNAPSHOT_PATH);
-  const kcache = await readJson<KaptCacheFile>(KAPT_CACHE_PATH);
+  const kmerged = await loadMergedKapt();
 
   const coordIndex = new Map<string, { lat: number; lng: number }>();
   const academyCounts: Record<string, number> = {};
@@ -53,7 +53,7 @@ export async function runComplexIndexBatch(neisApiKey: string, now = new Date())
 
   const { complexes, stats } = buildComplexIndex({
     sigungu: snap.sigungu,
-    kapt: Object.values(kcache.complexes),
+    kapt: kmerged.kapt,
     coordIndex,
     academy,
   });
@@ -69,8 +69,10 @@ export async function runComplexIndexBatch(neisApiKey: string, now = new Date())
   await getStorage().bucket().file(COMPLEX_INDEX_PATH).save(json, { contentType: "application/json" });
   return {
     ...stats,
-    kaptCached: Object.keys(kcache.complexes).length,
-    kaptListCount: kcache.listCount,
+    kaptTotal: kmerged.kapt.length,
+    kaptFromApi: kmerged.fromApi,
+    kaptFromSeed: kmerged.fromSeed,
+    kaptListCount: kmerged.listCount,
     households500plus: complexes.filter((c) => c.households >= 500).length,
     academyDongs: dongKeys.size,
     academyUnresolved,

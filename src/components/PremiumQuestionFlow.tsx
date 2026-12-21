@@ -21,7 +21,7 @@ import MoneyInput from "./MoneyInput";
 import StepShell from "./ui/StepShell";
 import OptionButton from "./ui/OptionButton";
 import StationSearch from "./premium/StationSearch";
-import PremiumReportView from "./premium/PremiumReportView";
+import PremiumReportScreen from "./premium/PremiumReportScreen";
 import { requestPremiumReport } from "@/lib/premium/api";
 import type { PremiumReport } from "@/lib/premium/reportTypes";
 
@@ -36,12 +36,8 @@ const HOUSING_CHOICES: HousingChoice[] = [
   { label: "2주택 이상", housingStatus: "multiple", firstTimeBuyer: false },
 ];
 
-function buildSteps(answers: PremiumAnswers): StepKind[] {
-  const steps: StepKind[] = ["priority"];
-  if (answers.priorityTags.includes("commute")) steps.push("workplace");
-  steps.push("intent", "housing", "cash", "income", "price", "structure");
-  return steps;
-}
+// 직장 역은 모두에게 받는다(사용자 결정 2026-12-20) — 통근은 가중치가 아니라 필터라서. 재택 등은 "상관없음" 선택.
+const STEPS: StepKind[] = ["priority", "workplace", "intent", "housing", "cash", "income", "price", "structure"];
 
 function togglePriorityTag(current: PriorityTag[], tag: PriorityTag): PriorityTag[] {
   if (current.includes(tag)) return current.filter((t) => t !== tag);
@@ -69,9 +65,8 @@ export default function PremiumQuestionFlow() {
     }
   };
 
-  const steps = buildSteps(answers);
+  const steps = STEPS;
   const totalSteps = steps.length;
-  // priorityTags가 바뀌어 workplace 단계가 사라지는 경우를 대비해 범위를 다시 맞춘다.
   const clampedStep = Math.min(step, totalSteps);
   const currentKind = clampedStep < totalSteps ? steps[clampedStep] : null;
 
@@ -101,7 +96,7 @@ export default function PremiumQuestionFlow() {
   if (clampedStep === totalSteps && report) {
     return (
       <div className="space-y-4">
-        <PremiumReportView report={report} />
+        <PremiumReportScreen report={report} />
         <button type="button" onClick={() => setReport(null)} className="text-sm text-slate-500 underline">
           조건 다시 보기
         </button>
@@ -140,11 +135,12 @@ export default function PremiumQuestionFlow() {
                     .join(", ")
                 : "선택 안 함"}
             </li>
-            {answers.priorityTags.includes("commute") && (
-              <li>
-                직장 가까운 역: {answers.workplaceStation?.name ?? "선택 안 함"} (통근 {answers.commuteLimitMinutes}분 이내)
-              </li>
-            )}
+            <li>
+              직장 가까운 역:{" "}
+              {answers.commuteNotNeeded
+                ? "출퇴근 상관없음"
+                : `${answers.workplaceStation?.name ?? "선택 안 함"} (통근 ${answers.commuteLimitMinutes}분 이내)`}
+            </li>
             <li>거래 목적: {answers.intent === "liveIn" ? "실입주" : "갭투자"}</li>
             <li>
               주택 보유:{" "}
@@ -241,26 +237,38 @@ export default function PremiumQuestionFlow() {
           title="회사에서 가장 가까운 역은 어디인가요?"
           onBack={back}
           onNext={next}
-          nextDisabled={!answers.workplaceStation}
+          nextDisabled={!answers.workplaceStation && !answers.commuteNotNeeded}
         >
-          <StationSearch
-            value={answers.workplaceStation}
-            onChange={(station) => setAnswers({ ...answers, workplaceStation: station })}
-          />
-          <div>
-            <p className="mb-2 text-sm text-slate-600">대중교통으로 몇 분까지 괜찮으세요?</p>
-            <div className="grid grid-cols-5 gap-2">
-              {COMMUTE_LIMIT_CHOICES.map((m) => (
-                <OptionButton
-                  key={m}
-                  selected={answers.commuteLimitMinutes === m}
-                  onClick={() => setAnswers({ ...answers, commuteLimitMinutes: m })}
-                >
-                  {m}분
-                </OptionButton>
-              ))}
-            </div>
-          </div>
+          <OptionButton
+            selected={answers.commuteNotNeeded}
+            onClick={() =>
+              setAnswers({ ...answers, commuteNotNeeded: !answers.commuteNotNeeded, workplaceStation: null })
+            }
+          >
+            출퇴근 상관없음 (재택 등)
+          </OptionButton>
+          {!answers.commuteNotNeeded && (
+            <>
+              <StationSearch
+                value={answers.workplaceStation}
+                onChange={(station) => setAnswers({ ...answers, workplaceStation: station })}
+              />
+              <div>
+                <p className="mb-2 text-sm text-slate-600">대중교통으로 몇 분까지 괜찮으세요?</p>
+                <div className="grid grid-cols-5 gap-2">
+                  {COMMUTE_LIMIT_CHOICES.map((m) => (
+                    <OptionButton
+                      key={m}
+                      selected={answers.commuteLimitMinutes === m}
+                      onClick={() => setAnswers({ ...answers, commuteLimitMinutes: m })}
+                    >
+                      {m}분
+                    </OptionButton>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
           <p className="text-xs text-slate-400">
             단지에서 이 역까지 대중교통 시간을 실시간으로 조회해, 고른 시간 안에 닿는 단지만 남겨요.
             출퇴근 혼잡은 반영되지 않아요.

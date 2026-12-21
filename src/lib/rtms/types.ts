@@ -15,6 +15,10 @@ export type RtmsItem = {
   dealingGbn: string; // 거래유형(직거래/중개거래 등)
   cdealType: string; // 해제 여부(비어있지 않으면 해제된 거래)
   cdealDay: string; // 해제 사유 발생일
+  roadNm: string; // 도로명(예: "중대로")
+  roadNmSggCd: string; // 도로명 시군구코드
+  roadNmBonbun: string; // 도로명 건물본번("00024")
+  roadNmBubun: string; // 도로명 건물부번("00000")
 };
 
 export type RtmsParsedItem = {
@@ -28,4 +32,6 @@ export type RtmsParsedItem = {
   dealAmountWon: number; // 원 단위로 환산(만원 * 10000)
   floor: number | null;
   isCancelled: boolean;
+  /** 도로명주소 연결 키 "시군구코드|도로명|본번|부번"(앞 0 제거) — 도로명이 없으면 "" */
+  roadKey: string;
 };

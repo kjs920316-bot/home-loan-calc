@@ -22,6 +22,9 @@ import { roadAddressKey } from "../academy/aggregate";
 
 export interface KaptIndexInput extends KaptJoinInput {
   doroJuso: string;
+  /** 파일 seed 좌표(WGS84) — juso 매칭 실패 시 대체 */
+  lat?: number;
+  lng?: number;
 }
 
 export interface ComplexIndexEntry {
@@ -166,7 +169,9 @@ export function buildComplexIndex(params: {
       const j = joined.get(c.aptSeq);
       if (!j || j.households <= 0) continue; // 세대수 모르면 500세대 필터·회전율 불가 → 제외
       const k = kaptByCode.get(j.kaptCode);
-      const coord = k ? coordForDoroJuso(k.doroJuso, coordIndex) : null;
+      const coord =
+        (k ? coordForDoroJuso(k.doroJuso, coordIndex) : null) ??
+        (k?.lat && k?.lng ? { lat: k.lat, lng: k.lng } : null);
       const ac = academy.get(academyDongKey(s.sggNm, c.umdNm)) ?? null;
       if (coord) withCoords++;
       if (ac) withAcademy++;
