@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { getStorage } from "firebase-admin/storage";
-import { PaidLog, REOPEN_HOURS } from "./payment";
+import { PaidLog, REOPEN_HOURS } from "./paymentRules";
 
 /** paid/<해시>/<시각> 빈 파일 하나 = 리포트 1번 만듦 */
 export const storagePaidLog: PaidLog = {

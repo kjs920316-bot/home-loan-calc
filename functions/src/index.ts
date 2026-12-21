@@ -13,7 +13,8 @@ import { KakaoApiError, fetchTransitRoute, summarizeTransit } from "./lib/transi
 import { adminPageHtml } from "./adminPage";
 import { mailSecrets, sendAlertMail } from "./mailer";
 import { storagePaidLog } from "./paidLog";
-import { PAYMENT_READY, PaymentError, RC_ANDROID_PUBLIC_KEY, currentLedger, paidKey, paymentSecrets, runPaid } from "./payment";
+import { PAYMENT_READY, RC_ANDROID_PUBLIC_KEY, currentLedger, paymentSecrets } from "./payment";
+import { PaymentError, paidKey, runPaid } from "./paymentRules";
 import { loadAdminSummary, track } from "./stats";
 import { searchSubwayStations } from "./lib/transit/kakaoLocal";
 

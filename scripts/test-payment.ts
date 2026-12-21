@@ -1,5 +1,5 @@
 /** 실행: npx tsx scripts/test-payment.ts — 이용권 차감 규칙(네트워크 없음) */
-import { type Ledger, type PaidLog, PaymentError, REOPEN_MAX, paidKey, revenueCatLedger, runPaid } from "../functions/src/payment";
+import { type Ledger, type PaidLog, PaymentError, REOPEN_MAX, paidKey, revenueCatLedger, runPaid } from "../functions/src/paymentRules";
 
 let fail = 0;
 const check = (name: string, ok: boolean) => {
