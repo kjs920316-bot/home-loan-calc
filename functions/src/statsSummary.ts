@@ -37,7 +37,7 @@ export const QUOTAS = [
 ] as const;
 
 /** 리포트 1건이 쓰는 카카오 호출 최대치(pipeline MAX_COMMUTE_CALLS) */
-export const KAKAO_PER_REPORT = 20;
+export const KAKAO_PER_REPORT = 30;
 
 const FRESH_RULES = {
   rtms: { label: "실거래가", schedule: "매주 월 06:00", maxHours: 24 * 7 + 6 },

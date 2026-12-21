@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useRouter } from "next/navigation";
 import { registerBackHandler } from "@/lib/hardwareBack";
+import { setLeaveGuard } from "@/lib/leaveGuard";
 import { logAnalyticsEvent } from "@/lib/analytics";
-import { formatEokwon, formatKoreanWon } from "@/lib/money";
+import { formatEokwon, formatKoreanWon, formatShortWon } from "@/lib/money";
 import {
   COMMUTE_LIMIT_CHOICES,
   DEFAULT_PREMIUM_ANSWERS,
@@ -13,26 +16,27 @@ import {
   PRIORITY_TAGS,
   PremiumAnswers,
   PriorityTag,
-  AGE_STEP_YEARS,
-  AGE_STOPS,
+  AGE_SLIDER_MAX,
+  AREA_MAX_M2,
   AREA_PRESETS,
-  AREA_STOPS,
+  AREA_SLIDER,
   ageRangeLabel,
   areaRangeLabel,
-  areaStopIndexes,
+  searchPriceRange,
   MAX_PREFERRED_AREAS,
 } from "@/lib/premium/types";
 import MoneyInput from "./MoneyInput";
 import StepShell from "./ui/StepShell";
 import RangeSlider from "./ui/RangeSlider";
 import OptionButton from "./ui/OptionButton";
+import ConfirmDialog from "./ui/ConfirmDialog";
 import StationSearch from "./premium/StationSearch";
 import AreaSearch from "./premium/AreaSearch";
 import PremiumCheckout from "./premium/PremiumCheckout";
-import PremiumReportScreen from "./premium/PremiumReportScreen";
+import PremiumReportScreen, { type ReportScreenHandle } from "./premium/PremiumReportScreen";
 import { suggestPriceRange, type SuggestedPriceRange } from "@/lib/premium/funding";
 import { annualGrossFromMonthlyNet } from "@/lib/premium/netIncome";
-import { readLast } from "@/lib/premium/lastRequest";
+import { markSaved, readRecords } from "@/lib/premium/lastRequest";
 import type { PremiumReport } from "@/lib/premium/reportTypes";
 
 type StepKind = "priority" | "workplace" | "area" | "intent" | "housing" | "cash" | "income" | "price" | "structure" | "age";
@@ -58,7 +62,13 @@ function togglePriorityTag(current: PriorityTag[], tag: PriorityTag): PriorityTa
 export default function PremiumQuestionFlow() {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<PremiumAnswers>(DEFAULT_PREMIUM_ANSWERS);
-  const [report, setReport] = useState<PremiumReport | null>(null);
+  const router = useRouter();
+  /** 만든 리포트. 조건을 다시 보러 가도 지우지 않는다 */
+  const [made, setMade] = useState<{ report: PremiumReport; requestId: string; saved: boolean } | null>(null);
+  const [showReport, setShowReport] = useState(false);
+  /** 저장하지 않고 나가려는 주소. 확인창이 떠 있는 동안만 값이 있다 */
+  const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  const screen = useRef<ReportScreenHandle>(null);
   /** 24시간 안에 만든 리포트(차감 없이 다시 볼 수 있음) */
   const [reopenable, setReopenable] = useState<PremiumAnswers | null>(null);
   /** 월 실수령액 입력칸(본인, 배우자). 세전으로 바꾼 값만 answers에 들어간다 */
@@ -81,9 +91,15 @@ export default function PremiumQuestionFlow() {
 
   // localStorage는 브라우저에만 있어서 화면이 뜬 뒤에 읽는다
   useEffect(() => {
-    const last = readLast();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (last?.done) setReopenable(last.answers);
+    const live = readRecords().filter((r) => r.done && r.answers);
+    // 내 리포트 목록에서 고른 것이 있으면 바로 만들기 화면으로
+    const wanted = new URLSearchParams(window.location.search).get("open");
+    const picked = live.find((r) => r.requestId === wanted);
+    if (picked) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setAnswers(picked.answers!);
+      setStep(STEPS.length);
+    } else if (live[0]) setReopenable(live[0].answers);
   }, []);
 
   const steps = STEPS;
@@ -94,13 +110,46 @@ export default function PremiumQuestionFlow() {
   const next = () => setStep((s) => Math.min(s + 1, totalSteps));
   const back = () => setStep((s) => Math.max(s - 1, 0));
 
+  const unsaved = made !== null && !made.saved && made.report.complexes.length > 0;
+  const reportOpen = clampedStep === totalSteps && made !== null && showReport;
+
   useEffect(() => {
-    if (clampedStep === 0) return;
-    return registerBackHandler(() => {
-      back();
+    if (!unsaved) return;
+    return setLeaveGuard((href) => {
+      setLeavingTo(href);
       return true;
     });
-  }, [clampedStep]);
+  }, [unsaved]);
+
+  useEffect(() => {
+    if (clampedStep === 0 && !unsaved && leavingTo === null) return;
+    return registerBackHandler(() => {
+      if (leavingTo !== null) setLeavingTo(null);
+      else if (unsaved && (reportOpen || clampedStep === 0)) setLeavingTo("/");
+      else if (reportOpen) router.push("/");
+      else back();
+      return true;
+    });
+  }, [clampedStep, unsaved, reportOpen, leavingTo, router]);
+
+  const leaveDialog = leavingTo !== null && (
+    <ConfirmDialog
+      title="저장 완료하셨나요?"
+      body="리포트 내용은 24시간 안에 저장하지 않으면 다시 볼 수 없어요."
+      primary="저장하기"
+      secondary="네, 나갈게요"
+      onPrimary={() => {
+        flushSync(() => {
+          setLeavingTo(null);
+          setStep(totalSteps);
+          setShowReport(true);
+        });
+        screen.current?.save();
+      }}
+      onSecondary={() => router.push(leavingTo)}
+      onClose={() => setLeavingTo(null)}
+    />
+  );
 
   useEffect(() => {
     if (clampedStep === totalSteps) {
@@ -114,11 +163,20 @@ export default function PremiumQuestionFlow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clampedStep]);
 
-  if (clampedStep === totalSteps && report) {
+  const renderContent = () => {
+  if (reportOpen) {
     return (
       <div className="space-y-4">
-        <PremiumReportScreen report={report} />
-        <button type="button" onClick={() => setReport(null)} className="text-sm text-slate-500 underline">
+        <PremiumReportScreen
+          ref={screen}
+          report={made.report}
+          saved={made.saved}
+          onSaved={() => {
+            markSaved(made.requestId);
+            setMade({ ...made, saved: true });
+          }}
+        />
+        <button type="button" onClick={() => setShowReport(false)} className="text-sm text-slate-500 underline">
           조건 다시 보기
         </button>
       </div>
@@ -128,7 +186,24 @@ export default function PremiumQuestionFlow() {
   if (clampedStep === totalSteps) {
     return (
       <div className="space-y-6">
-        <PremiumCheckout answers={answers} onReport={setReport} />
+        {made && (
+          <button
+            type="button"
+            onClick={() => setShowReport(true)}
+            className="w-full rounded-xl border border-blue-200 bg-blue-50 py-3 text-sm font-semibold text-blue-800"
+          >
+            앞서 만든 리포트로 돌아가기
+          </button>
+        )}
+        <PremiumCheckout
+          answers={answers}
+          hasOpenReport={made !== null}
+          onReport={(report, record) => {
+            setMade({ report, requestId: record.requestId, saved: record.saved });
+            setShowReport(true);
+            window.scrollTo(0, 0);
+          }}
+        />
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="text-sm font-medium text-slate-500">입력 요약</h3>
@@ -507,6 +582,7 @@ export default function PremiumQuestionFlow() {
 
     case "price": {
       // 앞 단계에서 현금·소득을 바꾸면 계산해 둔 안내는 더 이상 맞지 않으므로 숨긴다
+      const wide = searchPriceRange(answers.desiredPriceMinWon, answers.desiredPriceMaxWon);
       const now = suggested && suggestPriceRange(answers);
       const filled = now && now.minWon === suggested.minWon && now.maxWon === suggested.maxWon ? suggested : null;
       return (
@@ -539,7 +615,7 @@ export default function PremiumQuestionFlow() {
             <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">
               현금과 주담대로 살 수 있는 집값은 서울 등 규제지역 약{" "}
               <strong>{formatEokwon(filled.regulatedMaxWon, 1)}</strong>, 그 밖의 경기·인천 약{" "}
-              <strong>{formatEokwon(filled.otherMaxWon, 1)}</strong>까지예요(신용대출 제외). 앞뒤로 15% 여유를 둔
+              <strong>{formatEokwon(filled.otherMaxWon, 1)}</strong>까지예요(신용대출 제외, 모기지보험 가입 기준). 앞뒤로 15% 여유를 둔
               범위를 채웠고, 아래에서 바꿀 수 있어요.
             </p>
           )}
@@ -570,6 +646,11 @@ export default function PremiumQuestionFlow() {
             answers.desiredPriceMinWon > answers.desiredPriceMaxWon && (
               <p className="text-xs text-rose-600">최소 가격이 최대 가격보다 커요.</p>
             )}
+          {wide.widened && answers.desiredPriceMinWon <= answers.desiredPriceMaxWon && answers.desiredPriceMinWon > 0 && (
+            <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">
+              가격대 폭이 좁으면 나오는 단지가 거의 없어서, <strong>{formatShortWon(wide.minWon)}~{formatShortWon(wide.maxWon)}</strong>으로 넓혀 찾아드려요.
+            </p>
+          )}
           <p className="text-xs text-slate-400">
             정해둔 가격이 있으면 신용대출·퇴직금 등까지 끌어서 생각하는 가격대를 적어주세요. 리포트에서 이 가격대 단지마다
             주담대가 얼마 나오고 얼마가 부족한지 계산표로 보여드려요.
@@ -579,9 +660,9 @@ export default function PremiumQuestionFlow() {
     }
 
     case "structure": {
-      const [lo, hi] = areaStopIndexes(answers.areaMinM2, answers.areaMaxM2);
-      const setStops = (a: number, b: number) =>
-        setAnswers({ ...answers, areaMinM2: AREA_STOPS[a].minM2, areaMaxM2: AREA_STOPS[b].maxM2 });
+      const low = Math.max(answers.areaMinM2, AREA_SLIDER.min);
+      const high = Math.min(answers.areaMaxM2, AREA_SLIDER.max);
+      const name = (v: number) => (v <= AREA_SLIDER.min ? `${v}㎡ 이하` : v >= AREA_SLIDER.max ? `${v}㎡ 이상` : `${v}㎡`);
       return (
         <StepShell
           key={clampedStep}
@@ -596,22 +677,30 @@ export default function PremiumQuestionFlow() {
           </p>
           <RangeSlider
             label="평형"
-            max={AREA_STOPS.length - 1}
-            low={lo}
-            high={hi}
-            onChange={setStops}
-            valueText={(i) => `전용 ${AREA_STOPS[i].label}`}
+            min={AREA_SLIDER.min}
+            max={AREA_SLIDER.max}
+            low={low}
+            high={high}
+            minGap={1}
+            onChange={(a, b) =>
+              setAnswers({ ...answers, areaMinM2: a <= AREA_SLIDER.min ? 0 : a, areaMaxM2: b >= AREA_SLIDER.max ? AREA_MAX_M2 : b })
+            }
+            valueText={name}
             endLabels={["전용 39㎡ 이하", "135㎡ 이상"]}
           />
           <div className="grid grid-cols-2 gap-2">
-            {AREA_PRESETS.map(([name, a, b]) => (
-              <OptionButton key={name} selected={lo === a && hi === b} onClick={() => setStops(a, b)}>
-                {name}
+            {AREA_PRESETS.map(([preset, a, b]) => (
+              <OptionButton
+                key={preset}
+                selected={answers.areaMinM2 === a && answers.areaMaxM2 === b}
+                onClick={() => setAnswers({ ...answers, areaMinM2: a, areaMaxM2: b })}
+              >
+                {preset}
               </OptionButton>
             ))}
           </div>
           <p className="text-xs text-slate-400">
-            실거래 자료엔 방·화장실 개수가 없어서 평형(전용면적)으로만 골라드려요. 같은 평형이라도 신축
+            평형은 분양면적으로 어림한 값이에요. 실거래 자료엔 방·화장실 개수가 없어서 평형(전용면적)으로만 골라드려요. 같은 평형이라도 신축
             59㎡는 방3·화장실2, 구축은 방2~3·화장실1처럼 단지마다 다르니, 리포트에 나온 단지의 평면도를
             직접 확인해 주세요.
           </p>
@@ -621,7 +710,7 @@ export default function PremiumQuestionFlow() {
 
     case "age": {
       const label = ageRangeLabel(answers.minAgeYears, answers.maxAgeYears);
-      const name = (i: number) => (i === 0 ? "신축" : i === AGE_STOPS ? `${i * AGE_STEP_YEARS}년 이상` : `${i * AGE_STEP_YEARS}년`);
+      const name = (i: number) => (i === 0 ? "신축" : i === AGE_SLIDER_MAX ? `${i}년 이상` : `${i}년`);
       return (
         <StepShell
           key={clampedStep}
@@ -635,19 +724,15 @@ export default function PremiumQuestionFlow() {
           <p className="text-center text-base font-semibold text-blue-700">{label ? `준공 ${label}` : "상관없음"}</p>
           <RangeSlider
             label="준공 연한"
-            max={AGE_STOPS}
-            low={answers.minAgeYears / AGE_STEP_YEARS}
-            high={answers.maxAgeYears === null ? AGE_STOPS : answers.maxAgeYears / AGE_STEP_YEARS}
+            max={AGE_SLIDER_MAX}
+            low={answers.minAgeYears}
+            high={answers.maxAgeYears ?? AGE_SLIDER_MAX}
             minGap={1}
             onChange={(a, b) =>
-              setAnswers({
-                ...answers,
-                minAgeYears: a * AGE_STEP_YEARS,
-                maxAgeYears: b === AGE_STOPS ? null : b * AGE_STEP_YEARS,
-              })
+              setAnswers({ ...answers, minAgeYears: a, maxAgeYears: b === AGE_SLIDER_MAX ? null : b })
             }
             valueText={name}
-            endLabels={[name(0), name(AGE_STOPS)]}
+            endLabels={[name(0), name(AGE_SLIDER_MAX)]}
           />
           <OptionButton
             selected={label === null}
@@ -665,4 +750,12 @@ export default function PremiumQuestionFlow() {
     default:
       return null;
   }
+  };
+
+  return (
+    <>
+      {renderContent()}
+      {leaveDialog}
+    </>
+  );
 }

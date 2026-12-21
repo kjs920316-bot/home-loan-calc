@@ -55,7 +55,7 @@ const rankedNoDistance: RankedComplex = {
   check("우선순위 줄에 1순위/2순위 표기", prompt.includes("1순위 직주근접") && prompt.includes("2순위 환금성"));
 }
 
-// 2. 학원가/최근 가격흐름 선택(둘 다 데이터 없음) -> excludedTags 안내 있어야 함
+// 2. 학군/최근 가격흐름 선택(둘 다 데이터 없음) -> excludedTags 안내 있어야 함
 {
   const prompt = buildReportPrompt({
     answers: { ...DEFAULT_PREMIUM_ANSWERS, priorityTags: ["school", "investment"] },
@@ -63,7 +63,7 @@ const rankedNoDistance: RankedComplex = {
     excludedTags: ["school", "investment"],
     dataAsOfLabel: "2026년 11월 기준",
   });
-  check("학원가/최근 가격흐름 제외 안내 포함", prompt.includes("학원가, 투자가치") && prompt.includes("반영되지 않았다는 점"));
+  check("학군/최근 가격흐름 제외 안내 포함", prompt.includes("학군, 투자가치") && prompt.includes("반영되지 않았다는 점"));
 }
 
 console.log(`\n총 ${failures === 0 ? "전부 통과" : failures + "개 실패"}`);

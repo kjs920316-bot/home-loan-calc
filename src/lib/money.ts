@@ -74,3 +74,10 @@ export function formatKoreanWon(won: number): string {
   const joined = parts.join(" ");
   return parts[parts.length - 1].endsWith("원") ? joined : `${joined}원`;
 }
+
+/** 리포트용 짧은 표기: 9억원, 9.12억원, 1억 미만은 5,500만원 */
+export function formatShortWon(won: number): string {
+  const man = Math.round(won / 10_000);
+  if (man < 10_000) return `${Math.max(0, man).toLocaleString("ko-KR")}만원`;
+  return `${Number((won / 100_000_000).toFixed(2))}억원`;
+}

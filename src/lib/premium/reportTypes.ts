@@ -36,8 +36,6 @@ export interface ReportComplex {
   buildYear: number;
   /** 이 리포트에서 기준으로 본 전용면적(㎡) */
   exclusiveAreaM2: number;
-  /** 한 줄 요약 — 숫자 근거가 있는 내용만 */
-  summary: string;
 
   price: {
     /** 표시 가격 — 최근 3개월 월평균 가중평균(0.4/0.3/0.3), 3개월 거래 없으면 6개월 중앙값 */
@@ -67,20 +65,14 @@ export interface ReportComplex {
   } | null;
 
   /** 연 거래건수 ÷ 세대수. 세대수 매칭 실패 시 null */
-  turnover: {
-    annualRatePercent: number;
-    /** 이 리포트 후보 단지 중 상위 몇 % */
-    topPercentAmongCandidates: number;
-  } | null;
+  turnover: { annualRatePercent: number } | null;
 
   /** 같은 단지·같은 평형끼리 최근 6개월 vs 직전 6개월 중앙가 비교(정의C) */
   priceTrend: {
     /** 자료 없으면 null */
     changePercent: number | null;
-    /** 비교에 쓴 (단지×면적) 칸 수 */
-    validCells: number;
-    /** 칸이 적어 시군구 값과 섞었거나 대체한 경우 */
-    sampleNote: "own" | "blendedWithSigungu" | "sigunguFallback";
+    /** 비교한 지역 이름. 거래가 적으면 시군구 값과 섞거나(예: "송도동·연수구") 시군구 값으로 대신한다("연수구") */
+    areaLabel: string;
   };
 
   /** 숫자로 드러나는 약점. 비어 있으면 화면에서 생략하지 않고 "특이 약점 없음"으로 표시 */
@@ -93,6 +85,7 @@ export interface PremiumReport {
   inputSummary: string;
   /** 우선순위 태그 표시용(예: ["직주근접", "학군"]) */
   priorityLabels: string[];
+  /** 실제로 찾은 가격대(좁으면 넓힌 값) */
   desiredPriceMinWon: number;
   desiredPriceMaxWon: number;
   /** 현금+주담대로 살 수 있는 최대 집값(맨 위 요약용). 현금이 0이면 null */
@@ -104,10 +97,8 @@ export interface PremiumReport {
   complexes: ReportComplex[];
   /** 통근 조회 전 후보 수(자금 묶음별) */
   candidateCounts: { affordable: number; needsExtra: number };
-  /** 이번 리포트에 적용한 점수 비중(%) */
-  scoreShares: { label: string; percent: number }[];
-  /** 필터 단계별로 몇 개가 남았는지 — "왜 이것들인지"의 근거 */
-  funnel: { label: string; count: number }[];
+  /** 희망 가격대가 너무 좁아 넓혀 찾았을 때 안내. 없으면 null */
+  priceNotice: string | null;
   /** 준공 조건 때문에 결과가 적을 때 안내. 없으면 null */
   ageNotice: string | null;
   /** 희망 동네에서 몇 곳이 나왔는지, 없으면 어느 조건에서 빠졌는지. 희망 동네를 안 골랐으면 null */

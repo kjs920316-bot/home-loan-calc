@@ -1,8 +1,9 @@
 /**
  * 리포트 화면을 이미지/PDF로 만들어 공유·저장.
- * - 안드로이드 앱(Capacitor): 웹뷰는 navigator.share·blob 다운로드를 제대로 지원하지 않아서
+ * - 저장: 앱은 문서 폴더에 바로 쓰고, 웹은 다운로드.
+ * - 공유 — 안드로이드 앱(Capacitor): 웹뷰는 navigator.share·blob 다운로드를 제대로 지원하지 않아서
  *   캐시 폴더에 파일을 쓰고 기기 공유 시트를 연다(여기서 "저장", 카톡, 드라이브 등 선택).
- * - 웹: navigator.share(파일 지원 시) → 안 되면 다운로드.
+ *   웹: navigator.share(파일 지원 시) → 안 되면 다운로드.
  */
 
 import { Capacitor } from "@capacitor/core";
@@ -13,6 +14,28 @@ async function blobToBase64(blob: Blob): Promise<string> {
   let bin = "";
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return btoa(bin);
+}
+
+function download(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/** 앱: 휴대폰의 문서(Documents) 폴더에 바로 저장. 웹: 다운로드. 저장된 곳을 돌려준다 */
+export async function saveToDevice(blob: Blob, fileName: string): Promise<string> {
+  if (!Capacitor.isNativePlatform()) {
+    download(blob, fileName);
+    return "다운로드 폴더";
+  }
+  const { Filesystem, Directory } = await import("@capacitor/filesystem");
+  await Filesystem.writeFile({ path: fileName, data: await blobToBase64(blob), directory: Directory.Documents, recursive: true });
+  return "내 파일 앱의 Documents(문서) 폴더";
 }
 
 export async function shareOrDownload(blob: Blob, fileName: string, title: string): Promise<void> {
@@ -33,14 +56,7 @@ export async function shareOrDownload(blob: Blob, fileName: string, title: strin
     await navigator.share({ files: [file], title });
     return;
   }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  download(blob, fileName);
 }
 
 async function renderCanvas(el: HTMLElement): Promise<HTMLCanvasElement> {

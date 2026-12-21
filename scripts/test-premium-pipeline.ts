@@ -5,12 +5,14 @@ import {
   type ComplexIndexEntry,
 } from "../src/lib/premium/complexIndex";
 import { makeRadiusCounter } from "../src/lib/academy/radius";
-import { turnoverPercent, turnoverScore, GROUP_SIZE, MAX_COMMUTE_CALLS, commuteScore, metricShares, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
+import { turnoverPercent, turnoverScore, FIRST_COMMUTE_CALLS, GROUP_SIZE, MAX_COMMUTE_CALLS, commuteScore, metricShares, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
 import { buildAreaOptions, inArea, searchAreas } from "../src/lib/premium/area";
 import { computeFundingAtPrice, computeMonthlyRepayment, suggestPriceRange } from "../src/lib/premium/funding";
 import { annualGrossFromMonthlyNet, annualNetFromGross } from "../src/lib/premium/netIncome";
 import { MARKET_MORTGAGE_RATE } from "../src/lib/regulations";
-import { AREA_STOPS, DEFAULT_PREMIUM_ANSWERS, ageRangeLabel, areaRangeLabel, areaStopIndexes, type PremiumAnswers } from "../src/lib/premium/types";
+import { cleanRecords, type ReportRecord } from "../src/lib/premium/lastRequest";
+import { formatShortWon } from "../src/lib/money";
+import { AREA_PRESETS, DEFAULT_PREMIUM_ANSWERS, ageRangeLabel, areaRangeLabel, pyeongOf, searchPriceRange, type PremiumAnswers } from "../src/lib/premium/types";
 
 let fail = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -38,16 +40,14 @@ check("백분위 중간", percentileOf([1, 2, 3], 2) === 50);
 check("통근 15분 구간 점수", [10, 15, 16, 30, 31, 45, 60, 61, 75, 76, 120].map(commuteScore).join() === "100,100,80,80,60,60,40,20,20,0,0", [10, 15, 16, 30, 31, 45, 60, 61, 75, 76, 120].map(commuteScore).join());
 const ALL = ["academy", "commute", "turnover", "trend"] as const;
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
-const w1 = metricShares(["school", "liquidity"], ALL);
-check("학원 1순위+환금성 2순위: 손바뀜 15%, 학원:통근 3:1, 가격흐름 0", near(w1.turnover, 0.15) && near(w1.academy, 0.6375) && near(w1.commute, 0.2125) && w1.trend === 0);
-const w2 = metricShares(["commute", "investment"], ALL);
-check("손바뀜 안 고르면 10%, 통근:가격흐름:학원 3:2:1", near(w2.turnover, 0.1) && near(w2.commute, 0.45) && near(w2.trend, 0.3) && near(w2.academy, 0.15));
+const pc = (w: Record<string, number>) => [w.academy, w.commute, w.turnover, w.trend].map((v) => +(v * 100).toFixed(1)).join("/");
+check("비중 1순위 45·2순위 30·나머지 12.5", pc(metricShares(["school", "liquidity"], ALL)) === "45/12.5/30/12.5" && pc(metricShares(["investment", "commute"], ALL)) === "12.5/30/12.5/45");
+check("1개만 고르면 나머지 셋이 2순위(33/22/22/22)", pc(metricShares(["school"], ALL)) === "33.3/22.2/22.2/22.2", pc(metricShares(["school"], ALL)));
+check("안 고르면 모두 25", pc(metricShares([], ALL)) === "25/25/25/25");
 const w3 = metricShares(["school"], ["turnover"]);
 check("다른 지표가 없으면 손바뀜만", w3.turnover === 1 && w3.academy === 0);
 check("손바뀜 구간 점수", [0, 1.9, 2, 3.9, 4, 6, 7.9, 8, 10, 25].map(turnoverScore).join() === "0,0,20,20,40,60,60,80,100,100");
 check("500세대 40건 = 1,000세대 80건", turnoverPercent(40, 500) === 8 && turnoverPercent(80, 1000) === 8);
-const w5 = metricShares(["liquidity", "commute"], ALL);
-check("환금성 1순위면 손바뀜도 배수 3(손바뀜:통근:학원 3:2:1)", near(w5.turnover, 0.5) && near(w5.commute, 1 / 3) && near(w5.academy, 1 / 6));
 const w4 = metricShares(["liquidity"], ["academy", "turnover", "trend"]);
 check("재택: 통근 빼고 합 1", w4.commute === 0 && near(w4.academy + w4.turnover + w4.trend, 1));
 
@@ -128,7 +128,6 @@ const index: ComplexIndexEntry[] = [
   check("직선거리 밖은 카카오 조회도 안 함", !calls.includes("FAR"), calls.join(","));
   check("통근 한도 초과 제외", !names.includes("SLOW"));
   check("남은 단지 포함", ["A", "B", "SEOUL"].every((n) => names.includes(n)), names.join(","));
-  check("깔때기 단계 기록", r.funnel.length >= 5, r.funnel.map((f) => `${f.label}:${f.count}`).join(" > "));
   const seoul = r.complexes.find((c) => c.name === "SEOUL")!;
   const a = r.complexes.find((c) => c.name === "A")!;
   check("규제지역 단지는 주담대가 더 적음", seoul.funding.mortgageWon < a.funding.mortgageWon, `${seoul.funding.mortgageWon} vs ${a.funding.mortgageWon}`);
@@ -139,7 +138,7 @@ const index: ComplexIndexEntry[] = [
   check("자금 개요 규제/비규제 2개", r.fundingOverviews.length === 2);
 
   check("자금 묶음 순서: 가능한 곳 먼저", r.complexes.map((c) => c.funding.shortfallWon > 0).join().match(/^(false,?)*(true,?)*$/) !== null);
-  check("비중 표시 합 100", r.scoreShares.reduce((x, y) => x + y.percent, 0) === 100, JSON.stringify(r.scoreShares));
+  check("리포트에 비중·단계 수를 싣지 않음", !("scoreShares" in r) && !("funnel" in r));
 
   // 준공 조건
   const ages = [cx({ aptSeq: "NEW", buildYear: 2021 }), cx({ aptSeq: "OLD", buildYear: 1990 }), cx({ aptSeq: "OLDFAR", buildYear: 1990, lat: 36.5 }), cx({ aptSeq: "NOYEAR", buildYear: null })];
@@ -155,10 +154,36 @@ const index: ComplexIndexEntry[] = [
   check("준공 30년 이상만", over.complexes.map((c) => c.name).sort().join() === "OLD,OLDFAR");
   check("준공 이름", ageRangeLabel(0, null) === null && ageRangeLabel(0, 15) === "15년 이내" && ageRangeLabel(30, null) === "30년 이상" && ageRangeLabel(10, 20) === "10~20년");
 
-  // 평형 칸: 빈 구간 없음, 칸 ↔ 범위 왕복
-  check("평형 칸이 끊김 없이 이어짐", AREA_STOPS.every((s, i) => i === 0 || s.minM2 === AREA_STOPS[i - 1].maxM2 + 1));
-  check("평형 칸 왕복", AREA_STOPS.every((s, i) => AREA_STOPS.slice(i).every((e, j) => areaStopIndexes(s.minM2, e.maxM2).join() === `${i},${i + j}`)));
-  check("평형 이름", areaRangeLabel(0, 9999) === "평형 상관없음" && areaRangeLabel(55, 92) === "전용 59㎡ ~ 84㎡ (20평대 ~ 30평대)", areaRangeLabel(55, 92));
+  // 평형·가격 표기
+  check("평형 이름", areaRangeLabel(0, 9999) === "평형 상관없음" && areaRangeLabel(59, 84) === "전용 59㎡(약 24평형) ~ 84㎡(약 34평형)" && areaRangeLabel(93, 9999) === "전용 93㎡(약 37평형) 이상" && areaRangeLabel(0, 59) === "전용 59㎡(약 24평형) 이하", areaRangeLabel(59, 84));
+  check("평형 버튼이 끊김 없이 이어짐", AREA_PRESETS[2][1] === AREA_PRESETS[1][2] + 1 && AREA_PRESETS[3][1] === AREA_PRESETS[2][2] + 1);
+  check("분양 평형 어림", [59, 74, 85, 102, 114].map(pyeongOf).join() === "24,30,34,41,46", [59, 74, 85, 102, 114].map(pyeongOf).join());
+  check("금액 짧은 표기", [900_000_000, 912_000_000, 950_000_000, 55_000_000, 99_996_000, 0].map(formatShortWon).join() === "9억원,9.12억원,9.5억원,5,500만원,1억원,0만원", [900_000_000, 912_000_000, 950_000_000, 55_000_000, 99_996_000, 0].map(formatShortWon).join());
+  const at84 = await runPremiumPipeline([cx({ aptSeq: "T849", areas: [{ areaM2: 85, recentMedianWon: 700_000_000, recentCount: 5, priorMedianWon: null, priorCount: 0 }] })], { answers: { ...answers, areaMinM2: 80, areaMaxM2: 84 }, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }) });
+  check("84㎡까지 고르면 84.9㎡(자료엔 85)도 포함", at84.complexes.length === 1);
+
+  // 좁은 가격대
+  const narrow = searchPriceRange(900_000_000, 900_000_000);
+  check("9억~9억 → 8.55~9.45억", narrow.widened && narrow.minWon === 855_000_000 && narrow.maxWon === 945_000_000);
+  check("폭 10% 이상이면 그대로", !searchPriceRange(855_000_000, 945_000_000).widened && !searchPriceRange(600_000_000, 800_000_000).widened);
+  check("넓힌 범위는 고른 범위를 포함", [[880, 900], [900, 985], [500, 549]].every(([a, b]) => { const w = searchPriceRange(a * 1e6, b * 1e6); return w.minWon <= a * 1e6 && w.maxWon >= b * 1e6; }));
+  const same = await runPremiumPipeline([cx({ aptSeq: "NEAR", areas: [{ areaM2: 84, recentMedianWon: 730_000_000, recentCount: 5, priorMedianWon: null, priorCount: 0 }] })], { answers: { ...answers, desiredPriceMinWon: 700_000_000, desiredPriceMaxWon: 700_000_000 }, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }) });
+  check("최소=최대여도 근처 가격이 나오고 안내", same.complexes.length === 1 && same.priceNotice!.includes("6.65억원~7.35억원") && r.priceNotice === null, same.priceNotice ?? "");
+
+  // 모기지보험: 서울 LTV 한도면 방공제만큼 차이, DSR·상한에 걸리면 차이가 방공제 이하, 대출 0이면 없음
+  const mi = { cashWon: 300_000_000, annualGrossIncomeWon: 80_000_000, housingStatus: "none" as const, firstTimeBuyer: false };
+  const f7 = computeFundingAtPrice(700_000_000, mi, "seoul-nowon");
+  check("서울 7억: LTV 40% 전액, 보험 없으면 5,500만 감소·부족분도 그만큼 증가", f7.mortgageWon === 280_000_000 && f7.withoutInsurance!.mortgageWon === 225_000_000 && f7.withoutInsurance!.shortfallWon - f7.shortfallWon === 55_000_000, JSON.stringify([f7.mortgageWon, f7.shortfallWon, f7.withoutInsurance]));
+  check("대출이 없으면 보험 안내도 없음", computeFundingAtPrice(700_000_000, { ...mi, housingStatus: "multiple" }, "seoul-nowon").withoutInsurance === null);
+  const dsr = computeFundingAtPrice(700_000_000, { ...mi, annualGrossIncomeWon: 30_000_000, firstTimeBuyer: true }, "seoul-nowon");
+  check("소득 한도에 걸리면 보험과 무관", dsr.bindingFactor === "dsr" && dsr.withoutInsurance === null, dsr.bindingFactor);
+
+  // 내 리포트 기록
+  const H = 3600_000;
+  const rec = (id: string, hoursAgo: number, done = true): ReportRecord => ({ requestId: id, answers, at: 1e12 - hoursAgo * H, done, saved: false, title: "학군", detail: "" });
+  const kept = cleanRecords([rec("old", 30), rec("new", 1), rec("lost", 30, false), rec("pending", 2, false)], 1e12);
+  check("24시간 지나면 소득·현금은 지우고 목록만 남김, 못 받은 요청은 삭제", kept.map((x) => `${x.requestId}:${x.answers !== null}`).join() === "new:true,pending:true,old:false", kept.map((x) => `${x.requestId}:${x.answers !== null}`).join());
+  check("기록은 최대 20건", cleanRecords(Array.from({ length: 30 }, (_, i) => rec(`${i}`, i / 10)), 1e12).length === 20);
 
   // 세대수 완화
   const wide = (nBig: number, extra: ComplexIndexEntry[], pa: PremiumAnswers["preferredAreas"] = []) =>
@@ -216,11 +241,11 @@ const index: ComplexIndexEntry[] = [
     return { rep: rep2, calls2 };
   };
   const m1 = await runMix(50);
-  check("희망 동네가 점수 낮아도 먼저", m1.rep.complexes.length === GROUP_SIZE && m1.rep.complexes.every((c) => c.inPreferredArea) && m1.calls2 === MAX_COMMUTE_CALLS, m1.rep.areaNotice ?? "");
+  check("희망 동네가 점수 낮아도 먼저", m1.rep.complexes.length === GROUP_SIZE && m1.rep.complexes.every((c) => c.inPreferredArea) && m1.calls2 === FIRST_COMMUTE_CALLS, m1.rep.areaNotice ?? "");
   const m2 = await runMix(90);
   check("희망 동네가 다 멀면 다른 동네 + 이유 안내", m2.rep.complexes.length === GROUP_SIZE && m2.rep.areaNotice!.includes("통근 60분") && m2.rep.areaNotice!.includes("다른 동네 5곳"), m2.rep.areaNotice ?? "");
   const m3 = await runMix(50, [...mix.slice(0, 2), ...mix.slice(30)]);
-  check("희망 동네가 모자라면 다른 동네로 채움", m3.rep.complexes.slice(0, 2).every((c) => c.inPreferredArea) && m3.rep.complexes.length === 5 && m3.calls2 === MAX_COMMUTE_CALLS, m3.rep.areaNotice ?? "");
+  check("희망 동네가 모자라면 다른 동네로 채움", m3.rep.complexes.slice(0, 2).every((c) => c.inPreferredArea) && m3.rep.complexes.length === 5 && m3.calls2 === FIRST_COMMUTE_CALLS, m3.rep.areaNotice ?? "");
   const m4 = await runMix(50, mix.map((c, i) => (i < 30 ? { ...c, households: 200 } : c)));
   check("소규모 단지뿐이면 이유 안내", m4.rep.areaNotice!.includes("300세대"), m4.rep.areaNotice ?? "");
   check("희망 동네 없으면 안내 없음", r.areaNotice === null && r.complexes.every((c) => !c.inPreferredArea));
@@ -241,10 +266,19 @@ const index: ComplexIndexEntry[] = [
     ...Array.from({ length: 3 }, (_, i) => cx({ aptSeq: `G${i}`, lat: 37.59 + i * 0.0001 })),
   ];
   let n = 0;
-  const rm = await runPremiumPipeline(many, { answers: { ...answers, cashWon: 450_000_000 }, workplace: { lat: 37.4979, lng: 127.0276, label: "강남역" }, commuteLimitMinutes: 60, getCommute: async () => (n++, { minutes: 40, transfers: 0 }) });
+  const rm = await runPremiumPipeline(many, { answers: { ...answers, cashWon: 400_000_000 }, workplace: { lat: 37.4979, lng: 127.0276, label: "강남역" }, commuteLimitMinutes: 60, getCommute: async () => (n++, { minutes: 40, transfers: 0 }) });
   const okN = rm.complexes.filter((c) => c.funding.shortfallWon <= 0).length;
-  check("카카오 호출 상한을 다 씀", n === MAX_COMMUTE_CALLS, `${n}`);
+  check("모자란 묶음에 더 볼 후보가 없으면 추가 조회 안 함", n === FIRST_COMMUTE_CALLS, `${n}`);
   check("묶음마다 상한", okN === 3 && rm.complexes.length - okN === GROUP_SIZE, `가능 ${okN}, 추가 ${rm.complexes.length - okN}`);
+
+  // 추가 조회: 처음 20곳이 거의 다 멀면 10곳 더
+  let ex = 0;
+  const far = Array.from({ length: 40 }, (_, i) => cx({ aptSeq: `E${i}`, umdNm: `하${i}동`, regionCode: "seoul-nowon", regulated: true, lat: 37.6 + i * 0.0001 }));
+  const re = await runPremiumPipeline(far, { answers, workplace: gangnam, commuteLimitMinutes: 60, getCommute: async () => ({ minutes: ++ex > 22 ? 40 : 90, transfers: 0 }) });
+  check("결과가 모자라면 10곳 더 조회, 상한 30", ex === MAX_COMMUTE_CALLS && re.complexes.length === GROUP_SIZE, `${ex}회, ${re.complexes.length}곳`);
+  let ex2 = 0;
+  await runPremiumPipeline(far, { answers, workplace: gangnam, commuteLimitMinutes: 60, getCommute: async () => (ex2++, { minutes: 40, transfers: 0 }) });
+  check("다 찼으면 더 조회하지 않음", ex2 === FIRST_COMMUTE_CALLS, `${ex2}`);
 
   // 자료 없는 지표는 빼고 계산, 화면엔 null
   const rn = await runPremiumPipeline([cx({ aptSeq: "N", academy: null, trend: { changePercent: null, validCells: 0, sampleNote: "sigunguFallback" } })], { answers, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }) });

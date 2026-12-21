@@ -68,7 +68,7 @@ function chart(rows,key,unit){
 function quotaCard(q,left){
   return '<div class="card"><div>'+st(q.level,q.label)+'</div><div class="big">'+n(q.remaining)+'<small> 회 남음</small></div>'
     +'<div class="meter" role="meter" aria-label="'+esc(q.label)+' 사용률" aria-valuenow="'+q.percent+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+Math.min(100,q.percent)+'%"></i></div>'
-    +'<div class="muted">'+n(q.used)+" / "+n(q.limit)+"회 사용 ("+q.percent+"%)"+(q.key==="kakao"?"<br>리포트 최소 "+n(left)+"건 더 가능(건당 최대 20회)":"")+"</div></div>";
+    +'<div class="muted">'+n(q.used)+" / "+n(q.limit)+"회 사용 ("+q.percent+"%)"+(q.key==="kakao"?"<br>리포트 최소 "+n(left)+"건 더 가능(건당 최대 30회)":"")+"</div></div>";
 }
 function freshRow(f){
   const run=f.lastRun?(f.lastRun.ok?"성공":"실패")+" · "+dur(f.lastRun.ms)+'<div class="muted">'+esc(f.lastRun.ok?f.lastRun.note:f.lastRun.err)+"</div>":'<span class="muted">아직 기록 없음</span>';

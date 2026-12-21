@@ -1,4 +1,4 @@
-import Link from "next/link";
+import GuardedLink from "@/components/ui/GuardedLink";
 import PremiumQuestionFlow from "@/components/PremiumQuestionFlow";
 
 export const metadata = {
@@ -9,19 +9,19 @@ export default function DiagnosePlusPage() {
   return (
     <div className="flex flex-1 justify-center bg-[#f5f8fc] px-4 py-10">
       <main className="w-full max-w-md">
-        <Link href="/" className="text-xs text-slate-400 hover:underline">
+        <GuardedLink href="/" className="text-xs text-slate-400 hover:underline">
           ← 메인으로
-        </Link>
+        </GuardedLink>
         <h1 className="mt-2 mb-1 text-xl font-bold text-[#10182c]">부동산 매매진단 플러스</h1>
-        <p className="mb-6 text-sm text-slate-500">
-          가격·통근·학원·거래량 조건에 맞는 서울·경기·인천 아파트 단지를 찾아, 단지마다 대출과 부족한 돈을
-          계산해 드려요.
+        <p className="mb-6 text-sm break-keep text-slate-500">
+          직주근접·학군·투자가치·환금성 중 원하는 조건으로 서울·경기·인천 아파트를 찾고, 대출과 부족한 돈까지 계산해
+          드려요.
         </p>
         <PremiumQuestionFlow />
         <footer className="mt-10 text-center text-xs text-slate-400">
-          <Link href="/terms" className="hover:text-blue-600 hover:underline">
+          <GuardedLink href="/terms" className="hover:text-blue-600 hover:underline">
             이용약관 및 면책고지
-          </Link>
+          </GuardedLink>
         </footer>
       </main>
     </div>

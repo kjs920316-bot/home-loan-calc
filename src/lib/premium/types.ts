@@ -2,7 +2,7 @@ export type PriorityTag = "commute" | "school" | "investment" | "liquidity";
 
 export const PRIORITY_TAGS: { id: PriorityTag; label: string; description: string }[] = [
   { id: "commute", label: "직주근접", description: "직장 역까지 통근시간이 짧은 곳" },
-  { id: "school", label: "학원가", description: "반경 3km 안에 입시·보습 학원이 많은 곳(학교 정보는 아직 없음)" },
+  { id: "school", label: "학군", description: "반경 3km 안에 입시·보습 학원이 많은 곳(학교 배정·진학 실적은 아직 반영하지 않아요)" },
   { id: "investment", label: "투자가치", description: "최근 6개월 실거래가가 그 전 6개월보다 많이 오른 동네(과거 기록 기준, 앞으로의 가격 예측이 아니에요)" },
   { id: "liquidity", label: "환금성", description: "세대수에 비해 거래가 활발해서, 나중에 팔 때 살 사람을 찾기 쉬운 단지" },
 ];
@@ -31,59 +31,55 @@ export const INCOME_TYPE_LABEL: Record<IncomeType, string> = {
   couple: "부부 합산",
 };
 
-/**
- * 평형(전용면적 구간). 방·화장실 개수는 공식 대량 데이터(실거래가·K-apt·건축물대장)에 없어
- * 묻지 않는다 — 사용자가 단지 평면도에서 직접 확인(사용자 결정 2026-12-20).
- */
-export interface AreaStop {
-  label: string;
-  /** 흔히 부르는 평형(공급면적 기준) */
-  pyeong: string;
-  minM2: number;
-  maxM2: number;
-}
-
 /** 상한 없음 표시용 */
 export const AREA_MAX_M2 = 9999;
 
-/** 슬라이더 칸. 흔한 전용면적 타입을 이름으로 쓰고, 그 사이 면적은 가까운 칸에 들어간다(빈 구간 없음). */
-export const AREA_STOPS: AreaStop[] = [
-  { label: "39㎡ 이하", pyeong: "10평대", minM2: 0, maxM2: 44 },
-  { label: "49㎡", pyeong: "20평 안팎", minM2: 45, maxM2: 54 },
-  { label: "59㎡", pyeong: "20평대", minM2: 55, maxM2: 66 },
-  { label: "74㎡", pyeong: "30평 안팎", minM2: 67, maxM2: 79 },
-  { label: "84㎡", pyeong: "30평대", minM2: 80, maxM2: 92 },
-  { label: "101㎡", pyeong: "40평 안팎", minM2: 93, maxM2: 107 },
-  { label: "114㎡", pyeong: "40평대", minM2: 108, maxM2: 124 },
-  { label: "135㎡ 이상", pyeong: "50평대 이상", minM2: 125, maxM2: AREA_MAX_M2 },
-];
+/**
+ * 평형 슬라이더(전용면적, 1㎡ 단위 — 사용자 결정 2026-12-21). 양 끝은 "이하/이상 전부".
+ * 방·화장실 개수는 공식 대량 데이터(실거래가·K-apt·건축물대장)에 없어 묻지 않는다(2026-12-20).
+ */
+export const AREA_SLIDER = { min: 39, max: 135 };
 
-/** 바로 고르는 버튼: [이름, 시작 칸, 끝 칸] */
+/** 바로 고르는 버튼: [이름, 전용 최소, 전용 최대] */
 export const AREA_PRESETS: [string, number, number][] = [
-  ["전체", 0, AREA_STOPS.length - 1],
-  ["20평대", 1, 2],
-  ["30평대", 3, 4],
-  ["40평대 이상", 5, AREA_STOPS.length - 1],
+  ["전체", 0, AREA_MAX_M2],
+  ["20평대", 45, 66],
+  ["30평대", 67, 92],
+  ["40평대 이상", 93, AREA_MAX_M2],
 ];
 
-export function areaStopIndexes(minM2: number, maxM2: number): [number, number] {
-  const lo = AREA_STOPS.findIndex((s) => minM2 <= s.maxM2);
-  const hi = AREA_STOPS.findIndex((s) => maxM2 <= s.maxM2);
-  return [Math.max(0, lo), hi < 0 ? AREA_STOPS.length - 1 : hi];
+/** 흔히 부르는 평형(분양면적 기준) 어림값. 분양면적은 공식 자료에 없어 전용 × 1.33으로 추정한다 */
+export function pyeongOf(exclusiveM2: number): number {
+  return Math.round((exclusiveM2 * 1.33) / 3.3058);
+}
+
+/** 예: "85㎡(약 34평형)" */
+export function areaText(exclusiveM2: number): string {
+  return `${exclusiveM2}㎡(약 ${pyeongOf(exclusiveM2)}평형)`;
 }
 
 export function areaRangeLabel(minM2: number, maxM2: number): string {
-  const [lo, hi] = areaStopIndexes(minM2, maxM2);
-  if (lo === 0 && hi === AREA_STOPS.length - 1) return "평형 상관없음";
-  const a = AREA_STOPS[lo];
-  const b = AREA_STOPS[hi];
-  if (lo === hi) return `전용 ${a.label} (${a.pyeong})`;
-  return `전용 ${a.label} ~ ${b.label} (${a.pyeong} ~ ${b.pyeong})`;
+  const noMin = minM2 <= AREA_SLIDER.min;
+  const noMax = maxM2 >= AREA_SLIDER.max;
+  if (noMin && noMax) return "평형 상관없음";
+  if (noMin) return `전용 ${areaText(maxM2)} 이하`;
+  if (noMax) return `전용 ${areaText(minM2)} 이상`;
+  if (minM2 === maxM2) return `전용 ${areaText(minM2)}`;
+  return `전용 ${areaText(minM2)} ~ ${areaText(maxM2)}`;
 }
 
-/** 준공 슬라이더: 5년 간격, 마지막 칸(40년)은 "그 이상 전부" */
-export const AGE_STEP_YEARS = 5;
-export const AGE_STOPS = 8;
+/** 준공 슬라이더(1년 단위). 끝 칸은 "그 이상 전부" */
+export const AGE_SLIDER_MAX = 40;
+
+/** 가격대 폭이 이 비율(가운데 값 대비)보다 좁으면 후보가 거의 없어서 같은 폭으로 넓혀 찾는다 */
+const MIN_PRICE_SPREAD = 0.1;
+
+/** 예: 9억~9억 → 8.55억~9.45억. 폭이 충분하면 그대로 */
+export function searchPriceRange(minWon: number, maxWon: number): { minWon: number; maxWon: number; widened: boolean } {
+  const mid = (minWon + maxWon) / 2;
+  if (!(mid > 0) || maxWon - minWon >= mid * MIN_PRICE_SPREAD) return { minWon, maxWon, widened: false };
+  return { minWon: Math.round(mid * (1 - MIN_PRICE_SPREAD / 2)), maxWon: Math.round(mid * (1 + MIN_PRICE_SPREAD / 2)), widened: true };
+}
 
 /** 준공 조건 이름. 조건이 없으면 null */
 export function ageRangeLabel(minAgeYears: number, maxAgeYears: number | null): string | null {
@@ -139,7 +135,7 @@ export interface PremiumAnswers {
   housingStatus: HousingStatus;
   /** 생애최초 여부(무주택일 때만 의미) — 서울 LTV 40% → 70% */
   firstTimeBuyer: boolean;
-  /** 전용면적(㎡) 범위. AREA_STOPS 칸의 경계값 */
+  /** 전용면적(㎡) 범위. 0과 AREA_MAX_M2는 제한 없음 */
   areaMinM2: number;
   areaMaxM2: number;
   /** 준공 N년 이상만(오래된 단지를 찾는 경우). 0이면 거르지 않음 */

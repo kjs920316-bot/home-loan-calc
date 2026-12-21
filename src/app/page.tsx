@@ -1,5 +1,6 @@
 import Link from "next/link";
 import HomeTitle from "@/components/HomeTitle";
+import MyReportsCard from "@/components/premium/MyReportsCard";
 
 function MenuCard({ title, description, href }: { title: string; description: string; href: string }) {
   return (
@@ -31,6 +32,7 @@ export default function Home() {
             description="대출금액·금리·기간만 넣고 월 상환액과 상환 스케줄을 바로 계산해보세요"
             href="/repayment"
           />
+          <MyReportsCard />
         </div>
 
         <footer className="mt-10 text-center text-xs text-slate-400">

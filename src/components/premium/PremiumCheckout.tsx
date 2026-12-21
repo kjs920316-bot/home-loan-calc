@@ -4,11 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { PurchasesStoreProduct } from "@revenuecat/purchases-capacitor";
 import { logAnalyticsEvent } from "@/lib/analytics";
 import { CallError, previewPremium, requestPremiumReport, type PremiumPreview } from "@/lib/premium/api";
-import { beginRequest, clearLast, finishRequest, sameRequest } from "@/lib/premium/lastRequest";
+import { beginRequest, endRequest, finishRequest, rememberBalance, sameRequest, type ReportRecord } from "@/lib/premium/lastRequest";
 import { PRODUCT_CREDITS, buy, canPurchaseHere, creditBalance, customerId, initPurchases, loadProducts } from "@/lib/premium/purchase";
 import type { PremiumReport } from "@/lib/premium/reportTypes";
 import { SAMPLE_REPORT } from "@/lib/premium/sampleReport";
-import type { PremiumAnswers } from "@/lib/premium/types";
+import { PRIORITY_TAGS, areaRangeLabel, type PremiumAnswers } from "@/lib/premium/types";
+import { formatShortWon } from "@/lib/money";
 import PremiumReportView from "./PremiumReportView";
 
 const PRIMARY = "w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white disabled:bg-slate-300";
@@ -20,6 +21,16 @@ const canResume = (answers: PremiumAnswers, balance: number) => {
 };
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
+/** 내 리포트 목록에 남길 이름. 소득·현금·직장은 넣지 않는다 */
+const recordLabel = (a: PremiumAnswers) => ({
+  title: a.priorityTags.map((t) => PRIORITY_TAGS.find((x) => x.id === t)?.label ?? t).join(", "),
+  detail: [
+    [...new Set([a.desiredPriceMinWon, a.desiredPriceMaxWon].map(formatShortWon))].join("~"),
+    areaRangeLabel(a.areaMinM2, a.areaMaxM2),
+    a.preferredAreas.length > 0 ? a.preferredAreas.map((x) => x.label).join(", ") : "희망 동네 없음",
+  ].join(" · "),
+});
+
 interface Shop {
   balance: number;
   products: PurchasesStoreProduct[];
@@ -28,7 +39,12 @@ interface Shop {
 }
 
 /** 무료 후보 개수 → (이용권 확인·구매) → 리포트 만들기. 결제가 꺼져 있으면 지금처럼 무료 테스트로 동작한다. */
-export default function PremiumCheckout({ answers, onReport }: { answers: PremiumAnswers; onReport: (r: PremiumReport) => void }) {
+export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
+  answers: PremiumAnswers;
+  /** 앞서 만든 리포트로 돌아갈 수 있는 상태인지 */
+  hasOpenReport: boolean;
+  onReport: (r: PremiumReport, record: ReportRecord) => void;
+}) {
   const [preview, setPreview] = useState<PremiumPreview | null>(null);
   const [shop, setShop] = useState<Shop | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -46,6 +62,7 @@ export default function PremiumCheckout({ answers, onReport }: { answers: Premiu
       if (!p.payment || !canPurchaseHere()) return;
       await initPurchases(p.payment.androidKey);
       const [balance, products] = await Promise.all([creditBalance(), loadProducts()]);
+      rememberBalance(balance);
       if (alive) setShop({ balance, products, resumable: canResume(answers, balance) });
     })().catch((e) => alive && setLoadError(messageOf(e, "후보를 확인하지 못했어요.")));
     return () => {
@@ -61,6 +78,7 @@ export default function PremiumCheckout({ answers, onReport }: { answers: Premiu
 
   const refreshBalance = useCallback(async () => {
     const balance = await creditBalance().catch(() => null);
+    if (balance !== null) rememberBalance(balance);
     setShop((s) => (s ? { ...s, balance: balance ?? s.balance, resumable: canResume(answers, balance ?? s.balance) } : s));
   }, [answers]);
 
@@ -68,16 +86,17 @@ export default function PremiumCheckout({ answers, onReport }: { answers: Premiu
     setBusy("report");
     setMessage(null);
     try {
-      const req = preview?.payment ? beginRequest(answers) : null;
-      const paid = req ? { customerId: await customerId(), requestId: req.requestId } : undefined;
+      const req = beginRequest(answers, recordLabel(answers));
+      const paid = preview?.payment ? { customerId: await customerId(), requestId: req.requestId } : undefined;
       const { report, charged } = await requestPremiumReport(answers, paid);
       logAnalyticsEvent("premium_report_generated", { priority_tags: answers.priorityTags.join(","), charged: charged ? 1 : 0 });
-      if (req && report.complexes.length > 0) finishRequest(req);
-      onReport(report);
+      if (charged) rememberBalance(Math.max(0, (shop?.balance ?? 1) - 1));
+      if (report.complexes.length > 0) finishRequest(req);
+      onReport(report, req);
     } catch (e) {
       setMessage(messageOf(e, "리포트 생성에 실패했어요."));
       // 이용권이 없거나 다시 보기 횟수를 다 썼으면 앞 요청은 끝난 것 → 다음엔 새 요청(이용권 사용)으로 시작
-      if (e instanceof CallError && ["FAILED_PRECONDITION", "RESOURCE_EXHAUSTED"].includes(e.status)) clearLast();
+      if (e instanceof CallError && ["FAILED_PRECONDITION", "RESOURCE_EXHAUSTED"].includes(e.status)) endRequest(answers);
       if (preview?.payment) await refreshBalance();
     } finally {
       setBusy(null);
@@ -91,7 +110,7 @@ export default function PremiumCheckout({ answers, onReport }: { answers: Premiu
       const result = await buy(product);
       logAnalyticsEvent("premium_purchase", { product: product.identifier, result });
       if (result === "credited") {
-        clearLast();
+        endRequest(answers);
         await refreshBalance();
         await make();
         return;
@@ -147,7 +166,7 @@ export default function PremiumCheckout({ answers, onReport }: { answers: Premiu
   if (!preview.payment) {
     action = (
       <>
-        {makeButton("리포트 만들기")}
+        {makeButton(sameRequest(answers)?.done ? "만든 리포트 다시 보기" : "리포트 만들기")}
         <p className="mt-2 text-xs text-amber-700">결제 연결 전 테스트 화면이라 무료로 만들어져요.</p>
       </>
     );
@@ -174,7 +193,9 @@ export default function PremiumCheckout({ answers, onReport }: { answers: Premiu
     action = (
       <>
         {makeButton("이용권 1회로 리포트 만들기")}
-        <p className="mt-2 text-xs text-slate-500">남은 이용권 {shop.balance}회</p>
+        <p className="mt-2 text-xs text-slate-500">
+          남은 이용권 {shop.balance}회{hasOpenReport && " · 조건을 바꿔 새로 만들면 이용권 1회를 더 써요."}
+        </p>
       </>
     );
   } else {
@@ -224,7 +245,7 @@ export default function PremiumCheckout({ answers, onReport }: { answers: Premiu
               주세요. 쓰지 않은 이용권은 산 날부터 7일 안에 환불돼요.
             </li>
             <li>만들지 못했거나 보여드릴 단지가 0곳이면 이용권이 차감되지 않아요.</li>
-            <li>만든 뒤 24시간 동안은 같은 조건으로 차감 없이 다시 볼 수 있어요(최대 5번). 오래 보관하려면 이미지나 PDF로 저장해 주세요.</li>
+            <li>만든 뒤 24시간 동안은 같은 조건으로 차감 없이 다시 볼 수 있어요(최대 5번). 24시간 안에 저장을 완료해주세요. 이후에는 조회가 어렵습니다.</li>
             <li>이용권은 이 기기에만 저장돼요. 앱을 지우거나 기기를 바꾸면 남은 이용권이 사라질 수 있어요.</li>
             <li>미성년자가 보호자 동의 없이 결제하면 본인이나 보호자가 취소할 수 있어요.</li>
           </ul>

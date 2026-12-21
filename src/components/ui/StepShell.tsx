@@ -24,7 +24,7 @@ export default function StepShell({
       <div className="text-xs font-medium text-blue-500">
         {step} / {totalSteps}
       </div>
-      <h2 className="text-lg font-semibold text-[#10182c]">{title}</h2>
+      <h2 className="text-lg font-semibold break-keep text-[#10182c]">{title}</h2>
       {children}
       <div className="flex gap-2 pt-2">
         {onBack && (

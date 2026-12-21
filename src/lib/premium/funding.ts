@@ -62,15 +62,17 @@ export interface FundingAtPrice {
   shortfallWon: number;
   /** 주담대가 0이면 null */
   repayment: MonthlyRepayment | null;
+  /** 모기지보험(MCI·MCG)에 가입하지 못해 방공제를 뺄 때. 대출액이 그대로면 null */
+  withoutInsurance: { mortgageWon: number; shortfallWon: number } | null;
 }
 
 type MoneyAnswers = Pick<PremiumAnswers, "cashWon" | "annualGrossIncomeWon" | "housingStatus" | "firstTimeBuyer">;
 
 /**
- * MCI/MCG(방공제 면제) 가입 여부는 은행·상품마다 달라서 묻지 않고, 무료 계산기 기본값과 같이
- * "방공제 적용"(보수적)으로 계산한다.
+ * 방공제는 먼저 빼지 않고 모기지보험(MCI·MCG)에 가입한 것으로 계산한 뒤, 가입하지 못했을 때 줄어드는 금액을
+ * 같이 보여준다(사용자 결정 2026-12-21). 가입 가능 여부는 은행·시기마다 다르다.
  */
-function toCalcAnswers(priceWon: number, answers: MoneyAnswers, regionCode: string): Answers {
+function toCalcAnswers(priceWon: number, answers: MoneyAnswers, regionCode: string, insured = true): Answers {
   return {
     housingStatus: answers.housingStatus,
     regionCode,
@@ -88,12 +90,12 @@ function toCalcAnswers(priceWon: number, answers: MoneyAnswers, regionCode: stri
       expectedJeonseDepositWon: 0,
     },
     firstTimeBuyer: answers.firstTimeBuyer,
-    mciMcgAvailable: false,
+    mciMcgAvailable: insured,
   };
 }
 
-export function computeFundingAtPrice(priceWon: number, answers: MoneyAnswers, regionCode: string): FundingAtPrice {
-  const calcResult = calculate(toCalcAnswers(priceWon, answers, regionCode));
+function purchaseAt(priceWon: number, answers: MoneyAnswers, regionCode: string, insured: boolean) {
+  const calcResult = calculate(toCalcAnswers(priceWon, answers, regionCode, insured));
   if (calcResult.blocked) {
     throw new Error(`자금 계산 불가: ${calcResult.reason}`);
   }
@@ -101,6 +103,12 @@ export function computeFundingAtPrice(priceWon: number, answers: MoneyAnswers, r
   if (!result || !result.limitBreakdown) {
     throw new Error("자금 계산 결과가 없습니다(매매·실입주 조건으로 호출해야 함).");
   }
+  return { ...result, limitBreakdown: result.limitBreakdown };
+}
+
+export function computeFundingAtPrice(priceWon: number, answers: MoneyAnswers, regionCode: string): FundingAtPrice {
+  const result = purchaseAt(priceWon, answers, regionCode, true);
+  const bare = purchaseAt(priceWon, answers, regionCode, false);
   const c = result.costBreakdown;
   const totalNeededWon = c.totalCashNeededWon;
   const mortgageWon = c.loanWon;
@@ -113,6 +121,8 @@ export function computeFundingAtPrice(priceWon: number, answers: MoneyAnswers, r
     cashUsedWon: Math.min(answers.cashWon, Math.max(0, totalNeededWon - mortgageWon)),
     shortfallWon: result.shortfallWon,
     repayment: computeMonthlyRepayment(mortgageWon),
+    withoutInsurance:
+      bare.costBreakdown.loanWon < mortgageWon ? { mortgageWon: bare.costBreakdown.loanWon, shortfallWon: bare.shortfallWon } : null,
   };
 }
 
@@ -159,7 +169,7 @@ export function explainMortgageLimit(
   if (ltv === 0) return "수도권·규제지역에서는 2주택 이상이면 집을 살 때 주담대를 받을 수 없어요(LTV 0%).";
   switch (f.bindingFactor) {
     case "ltv":
-      return `${areaLabel} LTV ${ltv}%(집값의 ${ltv}%) − 방공제 ${formatKoreanWon(bangongje)}까지만 대출돼요.`;
+      return `${areaLabel} LTV ${ltv}%(집값의 ${ltv}%)까지 대출돼요. 모기지보험에 가입하지 못하면 여기서 방공제 ${formatKoreanWon(bangongje)}을 빼요.`;
     case "dsr":
       return `집값 기준(LTV ${ltv}%)으론 더 나오지만, 소득 기준(DSR 40%, 스트레스 금리 반영) 한도에 먼저 걸려요.`;
     case "regionCap":
