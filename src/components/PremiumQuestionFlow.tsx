@@ -28,10 +28,11 @@ import RangeSlider from "./ui/RangeSlider";
 import OptionButton from "./ui/OptionButton";
 import StationSearch from "./premium/StationSearch";
 import AreaSearch from "./premium/AreaSearch";
+import PremiumCheckout from "./premium/PremiumCheckout";
 import PremiumReportScreen from "./premium/PremiumReportScreen";
 import { suggestPriceRange, type SuggestedPriceRange } from "@/lib/premium/funding";
 import { annualGrossFromMonthlyNet } from "@/lib/premium/netIncome";
-import { requestPremiumReport } from "@/lib/premium/api";
+import { readLast } from "@/lib/premium/lastRequest";
 import type { PremiumReport } from "@/lib/premium/reportTypes";
 
 type StepKind = "priority" | "workplace" | "area" | "intent" | "housing" | "cash" | "income" | "price" | "structure" | "age";
@@ -58,8 +59,8 @@ export default function PremiumQuestionFlow() {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<PremiumAnswers>(DEFAULT_PREMIUM_ANSWERS);
   const [report, setReport] = useState<PremiumReport | null>(null);
-  const [reportLoading, setReportLoading] = useState(false);
-  const [reportError, setReportError] = useState<string | null>(null);
+  /** 24시간 안에 만든 리포트(차감 없이 다시 볼 수 있음) */
+  const [reopenable, setReopenable] = useState<PremiumAnswers | null>(null);
   /** 월 실수령액 입력칸(본인, 배우자). 세전으로 바꾼 값만 answers에 들어간다 */
   const [netMonthly, setNetMonthly] = useState<[number, number]>([0, 0]);
   /** 가격 입력칸은 글자를 따로 들고 있어서, 계산해 채울 때 다시 그리게 한다 */
@@ -78,18 +79,12 @@ export default function PremiumQuestionFlow() {
     });
   };
 
-  const runReport = async () => {
-    setReportLoading(true);
-    setReportError(null);
-    try {
-      setReport(await requestPremiumReport(answers));
-      logAnalyticsEvent("premium_report_generated", { priority_tags: answers.priorityTags.join(",") });
-    } catch (e) {
-      setReportError(e instanceof Error ? e.message : "리포트 생성에 실패했어요.");
-    } finally {
-      setReportLoading(false);
-    }
-  };
+  // localStorage는 브라우저에만 있어서 화면이 뜬 뒤에 읽는다
+  useEffect(() => {
+    const last = readLast();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (last?.done) setReopenable(last.answers);
+  }, []);
 
   const steps = STEPS;
   const totalSteps = steps.length;
@@ -133,21 +128,7 @@ export default function PremiumQuestionFlow() {
   if (clampedStep === totalSteps) {
     return (
       <div className="space-y-6">
-        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-          <h2 className="text-sm font-medium text-amber-700">분석 리포트 — 테스트 중</h2>
-          <p className="mt-2 text-sm text-amber-900">
-            결제 연결 전 테스트 화면이에요. 입력한 조건을 확인하고 리포트를 만들어 보세요.
-          </p>
-          <button
-            type="button"
-            onClick={runReport}
-            disabled={reportLoading}
-            className="mt-3 w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white disabled:bg-slate-300"
-          >
-            {reportLoading ? "분석 중… (통근시간 조회로 최대 수십 초)" : "리포트 만들기"}
-          </button>
-          {reportError && <p className="mt-2 text-xs text-rose-600">{reportError}</p>}
-        </section>
+        <PremiumCheckout answers={answers} onReport={setReport} />
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="text-sm font-medium text-slate-500">입력 요약</h3>
@@ -217,6 +198,19 @@ export default function PremiumQuestionFlow() {
           onNext={next}
           nextDisabled={answers.priorityTags.length === 0}
         >
+          {reopenable && (
+            <button
+              type="button"
+              onClick={() => {
+                setAnswers(reopenable);
+                setStep(totalSteps);
+              }}
+              className="w-full rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-left text-sm text-blue-900"
+            >
+              <strong>최근에 만든 리포트 다시 보기</strong>
+              <span className="block text-xs">만든 지 24시간 안이면 이용권이 차감되지 않아요.</span>
+            </button>
+          )}
           <div className="space-y-2">
             {PRIORITY_TAGS.map((tag) => {
               const rank = answers.priorityTags.indexOf(tag.id);

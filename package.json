@@ -31,6 +31,7 @@
     "@capacitor/core": "^8.6.2",
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/share": "^8.0.3",
+    "@revenuecat/purchases-capacitor": "^15.4.0",
     "firebase": "^12.19.0",
     "html-to-image": "^1.11.13",
     "iconv-lite": "^0.7.3",

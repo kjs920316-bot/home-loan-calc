@@ -15,7 +15,7 @@ export default function DiagnosePlusPage() {
         <h1 className="mt-2 mb-1 text-xl font-bold text-[#10182c]">부동산 매매진단 플러스</h1>
         <p className="mb-6 text-sm text-slate-500">
           가격·통근·학원·거래량 조건에 맞는 서울·경기·인천 아파트 단지를 찾아, 단지마다 대출과 부족한 돈을
-          계산해 드려요. 지금은 결제 연결 전 테스트 화면이에요.
+          계산해 드려요.
         </p>
         <PremiumQuestionFlow />
         <footer className="mt-10 text-center text-xs text-slate-400">

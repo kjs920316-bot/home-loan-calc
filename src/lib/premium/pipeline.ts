@@ -218,6 +218,12 @@ function topPercentLabel(pct: number) {
   return `상위 ${Math.max(1, 100 - pct)}%`;
 }
 
+/** 통근시간을 조회하기 전 후보 수(결제 전 무료 안내용) */
+export async function countCandidates(index: ComplexIndexEntry[], input: Omit<PipelineInput, "getCommute">) {
+  const r = await runPremiumPipeline(index, { ...input, getCommute: async () => ({ minutes: null, transfers: null }) });
+  return r.candidateCounts;
+}
+
 export async function runPremiumPipeline(index: ComplexIndexEntry[], input: PipelineInput): Promise<PremiumReport> {
   const { answers, workplace, commuteLimitMinutes } = input;
   const now = input.now ?? new Date();

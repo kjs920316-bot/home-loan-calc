@@ -10,15 +10,23 @@ import type { StationOption } from "../transit/kakaoLocal";
 
 const FUNCTIONS_BASE = "https://us-central1-home-loan-calc-j1.cloudfunctions.net";
 
+export class CallError extends Error {
+  constructor(message: string, readonly status: string) {
+    super(message);
+  }
+}
+
 async function callFunction<T>(name: string, data: unknown): Promise<T> {
   const res = await fetch(`${FUNCTIONS_BASE}/${name}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ data }),
+  }).catch(() => {
+    throw new CallError("인터넷 연결이 끊겼어요. 연결을 확인하고 다시 시도해 주세요.", "NETWORK");
   });
-  const json = (await res.json().catch(() => null)) as { result?: T; error?: { message?: string } } | null;
+  const json = (await res.json().catch(() => null)) as { result?: T; error?: { message?: string; status?: string } } | null;
   if (!res.ok || !json || json.error || json.result === undefined) {
-    throw new Error(json?.error?.message ?? `요청 실패(${res.status})`);
+    throw new CallError(json?.error?.message ?? `요청 실패(${res.status})`, json?.error?.status ?? "");
   }
   return json.result;
 }
@@ -33,7 +41,16 @@ export async function searchAreaOptions(query: string): Promise<AreaOption[]> {
   return r.areas;
 }
 
-export async function requestPremiumReport(answers: PremiumAnswers): Promise<PremiumReport> {
-  const r = await callFunction<{ report: PremiumReport }>("diagnosePlus", { answers });
-  return r.report;
+export interface PremiumPreview {
+  /** 통근시간 확인 전 후보 수 */
+  candidates: { affordable: number; needsExtra: number };
+  canMakeToday: boolean;
+  /** null이면 결제가 꺼져 있음(무료 테스트) */
+  payment: { androidKey: string } | null;
 }
+
+export const previewPremium = (answers: PremiumAnswers) => callFunction<PremiumPreview>("previewPlus", { answers });
+
+/** paid는 결제가 켜져 있을 때만. 같은 requestId·조건이면 두 번 차감되지 않는다 */
+export const requestPremiumReport = (answers: PremiumAnswers, paid?: { customerId: string; requestId: string }) =>
+  callFunction<{ report: PremiumReport; charged: boolean }>("diagnosePlus", { answers, ...paid });

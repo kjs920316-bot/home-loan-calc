@@ -1,6 +1,6 @@
 /** 운영 대시보드 집계 — 순수 함수만(테스트: scripts/test-admin-stats.ts). 읽기·쓰기는 stats.ts */
 
-export type EventKind = "report" | "rtms" | "index" | "kapt" | "gemini" | "kakaoTest";
+export type EventKind = "report" | "rtms" | "index" | "kapt" | "gemini" | "kakaoTest"; // 뒤의 둘은 삭제한 함수의 지난 기록용
 
 export interface StatEvent {
   /** ISO 시각 */

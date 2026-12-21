@@ -1,4 +1,5 @@
 import Link from "next/link";
+import HomeTitle from "@/components/HomeTitle";
 
 function MenuCard({ title, description, href }: { title: string; description: string; href: string }) {
   return (
@@ -16,7 +17,7 @@ export default function Home() {
   return (
     <div className="flex flex-1 justify-center bg-[#f5f8fc] px-4 py-10">
       <main className="w-full max-w-md">
-        <h1 className="mb-1 text-xl font-bold text-[#10182c]">부동산 매매진단</h1>
+        <HomeTitle />
         <p className="mb-6 text-sm text-slate-500">원하는 기능을 선택해주세요</p>
 
         <div className="space-y-3">
