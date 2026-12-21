@@ -66,6 +66,8 @@ export const PROVINCES: Province[] = [
  *    으로 신규 지정 (2025-10-16/20 시행). 경기 12곳: 과천시, 광명시, 성남시(분당·수정·중원구),
  *    수원시(영통·장안·팔달구), 안양시(동안구), 용인시(수지구), 의왕시, 하남시
  *  - 2026-07-01: 화성시(동탄구), 용인시(기흥구), 구리시 추가 지정
+ *  - 세종: 2022-11-10 국토교통부 발표로 해제(정책브리핑 newsId=148908107). 2026-12-21 국토부 실거래가 시스템의
+ *    규제지역 정보(서울 전역 + 경기 15곳)와 이 목록이 같은 것을 확인
  *  - 서울/경기 외 지역은 규제지역으로 지정된 사례를 찾지 못해 전부 비규제로 둡니다.
  *  - "일부 시는 시 전체, 일부 시는 특정 구만" 지정되어 있어 구 단위까지 표시가 필요한 곳만
  *    세분화하고, 나머지 시/도는 시/도 단위 그대로 둡니다(그 안에서 지역이 갈리는 사례가
@@ -126,7 +128,7 @@ export const REGIONS: RegionOption[] = [
   { code: "gwangju", name: "광주광역시", regulated: false, metro: false, provinceCode: "gwangju" },
   { code: "daejeon", name: "대전광역시", regulated: false, metro: false, provinceCode: "daejeon" },
   { code: "ulsan", name: "울산광역시", regulated: false, metro: false, provinceCode: "ulsan" },
-  { code: "sejong", name: "세종특별자치시", regulated: true, metro: false, provinceCode: "sejong" },
+  { code: "sejong", name: "세종특별자치시", regulated: false, metro: false, provinceCode: "sejong" },
   { code: "gangwon", name: "강원특별자치도", regulated: false, metro: false, provinceCode: "gangwon" },
   { code: "chungbuk", name: "충청북도", regulated: false, metro: false, provinceCode: "chungbuk" },
   { code: "chungnam", name: "충청남도", regulated: false, metro: false, provinceCode: "chungnam" },
