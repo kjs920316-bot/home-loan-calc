@@ -99,7 +99,7 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
     rows.push({
       label: "손바뀜",
       value: `연 ${c.turnover.annualRatePercent.toFixed(1)}%`,
-      sub: `거래건수÷세대수 · 후보 중 상위 ${c.turnover.topPercentAmongCandidates}%`,
+      sub: `1년에 100세대 중 약 ${Math.round(c.turnover.annualRatePercent)}집 거래 · 후보 중 상위 ${c.turnover.topPercentAmongCandidates}%`,
     });
   }
   rows.push({

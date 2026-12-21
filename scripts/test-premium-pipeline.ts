@@ -5,7 +5,7 @@ import {
   type ComplexIndexEntry,
 } from "../src/lib/premium/complexIndex";
 import { makeRadiusCounter } from "../src/lib/academy/radius";
-import { GROUP_SIZE, MAX_COMMUTE_CALLS, commuteScore, metricShares, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
+import { turnoverPercent, turnoverScore, GROUP_SIZE, MAX_COMMUTE_CALLS, commuteScore, metricShares, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
 import { DEFAULT_PREMIUM_ANSWERS, type PremiumAnswers } from "../src/lib/premium/types";
 
 let fail = 0;
@@ -40,6 +40,10 @@ const w2 = metricShares(["commute", "investment"], ALL);
 check("손바뀜 안 고르면 10%, 통근:가격흐름:학원 3:2:1", near(w2.turnover, 0.1) && near(w2.commute, 0.45) && near(w2.trend, 0.3) && near(w2.academy, 0.15));
 const w3 = metricShares(["school"], ["turnover"]);
 check("다른 지표가 없으면 손바뀜만", w3.turnover === 1 && w3.academy === 0);
+check("손바뀜 구간 점수", [0, 1.9, 2, 3.9, 4, 6, 7.9, 8, 10, 25].map(turnoverScore).join() === "0,0,20,20,40,60,60,80,100,100");
+check("500세대 40건 = 1,000세대 80건", turnoverPercent(40, 500) === 8 && turnoverPercent(80, 1000) === 8);
+const w5 = metricShares(["liquidity", "commute"], ALL);
+check("환금성 1순위면 손바뀜도 배수 3(손바뀜:통근:학원 3:2:1)", near(w5.turnover, 0.5) && near(w5.commute, 1 / 3) && near(w5.academy, 1 / 6));
 const w4 = metricShares(["liquidity"], ["academy", "turnover", "trend"]);
 check("재택: 통근 빼고 합 1", w4.commute === 0 && near(w4.academy + w4.turnover + w4.trend, 1));
 
