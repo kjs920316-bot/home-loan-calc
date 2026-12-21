@@ -6,7 +6,7 @@ import { SigunguSnapshot, buildSigunguSnapshot, computeMonthWindow } from "./lib
 import { BETA_SIGUNGU_CODES, SigunguCode } from "./lib/rtms/sigunguCodes";
 
 /**
- * 매주 월요일 실거래 스냅샷 생성 — 서울·경기 72개 시군구 × 12개월을 받아 단지·면적 칸 단위로 집계해
+ * 매주 월요일 실거래 스냅샷 생성 — 서울·경기·인천 83개 시군구 × 12개월을 받아 단지·면적 칸 단위로 집계해
  * Cloud Storage에 JSON으로 저장한다. 실거래가는 공공데이터(이용허락 제한 없음)라 캐시 저장 가능
  * (카카오 경로 응답과 다름).
  */

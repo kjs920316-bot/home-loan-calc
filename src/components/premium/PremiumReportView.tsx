@@ -92,8 +92,8 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
   }
   rows.push({
     label: "학원",
-    value: `${c.academy.count.toLocaleString("ko-KR")}개`,
-    sub: `입시·보습 · 서울경기 동 중 상위 ${c.academy.topPercent}%`,
+    value: c.academy ? `${c.academy.count.toLocaleString("ko-KR")}개` : "자료 없음",
+    sub: c.academy ? `반경 3km 입시·보습 · 수도권 단지 중 상위 ${c.academy.topPercent}%` : undefined,
   });
   if (c.turnover) {
     rows.push({
@@ -103,8 +103,8 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
     });
   }
   rows.push({
-    label: "가격흐름",
-    value: signedPercent(c.priceTrend.changePercent),
+    label: "가격흐름(동네)",
+    value: c.priceTrend.changePercent === null ? "자료 없음" : signedPercent(c.priceTrend.changePercent),
     sub: `최근6개월 vs 직전6개월 · 비교 ${c.priceTrend.validCells}칸${SAMPLE_NOTE_LABEL[c.priceTrend.sampleNote]} · 예측 아님`,
   });
 
@@ -136,6 +136,37 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
         ⚠ {c.weaknesses.length > 0 ? c.weaknesses.join(" · ") : "숫자상 두드러진 약점 없음"}
       </div>
     </article>
+  );
+}
+
+function FundingGroup({ title, desc, candidates, list, baseYear, tone }: {
+  title: string;
+  desc: string;
+  candidates: number;
+  list: ReportComplex[];
+  baseYear: number;
+  tone: string;
+}) {
+  return (
+    <section>
+      <h2 className={`mb-1 text-base font-bold ${tone}`}>
+        {title} <span className="text-sm font-semibold">{list.length}곳</span>
+      </h2>
+      <p className="mb-2 text-xs text-slate-500">{desc}</p>
+      {list.length > 0 ? (
+        <div className="space-y-3">
+          {list.map((c) => (
+            <ComplexCard key={`${c.dongLabel} ${c.name}`} c={c} baseYear={baseYear} />
+          ))}
+        </div>
+      ) : (
+        <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
+          {candidates > 0
+            ? `가격·평형·세대수 조건에 맞는 후보는 ${candidates}곳 있었지만, 조회한 곳 중 통근 한도 안에 드는 단지가 없었어요.`
+            : "가격·평형·세대수 조건에 맞는 단지 중에는 해당하는 곳이 없어요."}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -176,17 +207,26 @@ export default function PremiumReportView({ report }: { report: PremiumReport })
         </ol>
       </section>
 
-      <section>
-        <h2 className="mb-1 text-sm font-semibold text-slate-700">조건에 맞는 단지 (순위 없음)</h2>
-        <p className="mb-2 text-xs text-slate-400">
-          점수 차가 작아 1·2위를 가르는 건 의미가 없어서, 조건을 통과한 상위 그룹으로 묶어 보여드려요.
-        </p>
-        <div className="space-y-3">
-          {report.complexes.map((c) => (
-            <ComplexCard key={c.name} c={c} baseYear={baseYear} />
-          ))}
-        </div>
-      </section>
+      <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
+        단지를 고른 기준: {report.scoreShares.map((x) => `${x.label} ${x.percent}%`).join(" · ")}. 자금 사정은 점수에 넣지
+        않고 아래처럼 나눠 보여드려요. 묶음 안에서는 낮은 가격부터이고, 추천 순위가 아니에요.
+      </p>
+      <FundingGroup
+        title="지금 자금으로 가능"
+        desc="보유현금과 주담대 추정치로 집값과 부대비용을 채울 수 있는 곳이에요."
+        candidates={report.candidateCounts.affordable}
+        list={report.complexes.filter((c) => c.funding.shortfallWon <= 0)}
+        baseYear={baseYear}
+        tone="text-emerald-700"
+      />
+      <FundingGroup
+        title="추가 자금 필요"
+        desc="조건은 맞지만 현금과 주담대만으로는 모자란 곳이에요. 부족분은 단지마다 표시했어요."
+        candidates={report.candidateCounts.needsExtra}
+        list={report.complexes.filter((c) => c.funding.shortfallWon > 0)}
+        baseYear={baseYear}
+        tone="text-amber-700"
+      />
 
       <section className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">
         <h2 className="mb-1 font-semibold text-slate-600">꼭 읽어주세요</h2>

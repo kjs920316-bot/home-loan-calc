@@ -21,7 +21,7 @@ const ggOtherAtMax = computeFundingAtPrice(DESIRED_MAX, SAMPLE_ANSWERS, "gyeongg
 export const SAMPLE_REPORT: PremiumReport = {
   generatedAt: "2026-12-20",
   inputSummary: "보유현금 3억 · 세전 연소득 7,000만 · 무주택(생애최초 아님) · 직장 강남역 · 방3 이상",
-  priorityLabels: ["직주근접", "학군"],
+  priorityLabels: ["직주근접", "학원가"],
   desiredPriceMinWon: DESIRED_MIN,
   desiredPriceMaxWon: DESIRED_MAX,
   fundingOverviews: [
@@ -32,7 +32,7 @@ export const SAMPLE_REPORT: PremiumReport = {
       explanation: explainMortgageLimit(seoulAtMax, SAMPLE_ANSWERS, "seoul-nowon"),
     },
     {
-      regionLabel: "비규제 경기",
+      regionLabel: "비규제지역 (경기 일부·인천)",
       regulated: false,
       atMaxPrice: ggOtherAtMax,
       explanation: explainMortgageLimit(ggOtherAtMax, SAMPLE_ANSWERS, "gyeonggi-other"),
@@ -40,7 +40,7 @@ export const SAMPLE_REPORT: PremiumReport = {
   ],
   commuteLimitMinutes: 60,
   funnel: [
-    { label: "서울·경기 단지", count: 9_800 },
+    { label: "서울·경기·인천 단지", count: 9_800 },
     { label: "희망 가격대", count: 1_240 },
     { label: "500세대↑", count: 410 },
     { label: "통근 60분↓", count: 37 },
@@ -90,8 +90,14 @@ export const SAMPLE_REPORT: PremiumReport = {
       academy: { count: 18, topPercent: 52 },
       turnover: { annualRatePercent: 6.8, topPercentAmongCandidates: 10 },
       priceTrend: { changePercent: 1.1, validCells: 4, sampleNote: "blendedWithSigungu" },
-      weaknesses: ["학원 수 서울경기 중간(상위 52%)", "부족분 2억 이상"],
+      weaknesses: ["학원 수 수도권 중간(상위 52%)", "부족분 2억 이상"],
     },
+  ],
+  candidateCounts: { affordable: 120, needsExtra: 290 },
+  scoreShares: [
+    { label: "학원", percent: 36 },
+    { label: "통근", percent: 54 },
+    { label: "손바뀜", percent: 10 },
   ],
   caveats: [
     "과거에 완료된 실거래 통계이며, 특정 매물을 소개하거나 앞으로의 가격을 예측하지 않습니다.",

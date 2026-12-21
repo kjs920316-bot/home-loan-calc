@@ -1,11 +1,11 @@
 import {
-  academyDongKey,
   academyTopPercents,
   coordForDoroJuso,
   regionCodeForSigungu,
   type ComplexIndexEntry,
 } from "../src/lib/premium/complexIndex";
-import { metricWeights, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
+import { makeRadiusCounter } from "../src/lib/academy/radius";
+import { GROUP_SIZE, MAX_COMMUTE_CALLS, commuteScore, metricShares, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
 import { DEFAULT_PREMIUM_ANSWERS, type PremiumAnswers } from "../src/lib/premium/types";
 
 let fail = 0;
@@ -21,7 +21,7 @@ check("과천시(시 전체 지정)", regionCodeForSigungu("41290", "과천시")
 check("동탄구 → 규제", regionCodeForSigungu("41597", "화성시 동탄구") === "gyeonggi-hwaseong-dongtan");
 check("화성시 병점구 → 비규제", regionCodeForSigungu("41595", "화성시 병점구") === "gyeonggi-other");
 check("남양주 → 비규제", regionCodeForSigungu("41360", "남양주시") === "gyeonggi-other");
-check("읍+리 학원 키", academyDongKey("화성시 만세구", "봉담읍 상리") === "화성시 만세구 봉담읍");
+check("인천 → 비규제 인천", regionCodeForSigungu("28290", "검단구") === "incheon");
 const ap = academyTopPercents({ "강남구 대치동": 1237, "노원구 중계동": 456, "x 동": 10 }, ["a 동", "b 동", "강남구 대치동"]);
 check("학원 최다 동 상위 소수", ap.get("강남구 대치동")!.topPercent <= 20, `${ap.get("강남구 대치동")!.topPercent}`);
 check("학원 0개 동 포함", ap.get("a 동")!.count === 0 && ap.get("a 동")!.topPercent > 50);
@@ -31,8 +31,26 @@ check("도로명 형식 틀리면 null", coordForDoroJuso("", coordIdx) === null
 
 // --- pipeline 순수 함수
 check("백분위 중간", percentileOf([1, 2, 3], 2) === 50);
-const w = metricWeights(["school", "commute"]);
-check("학군 1순위 가중 3, 직주근접은 가중 없음", w.academy === 3 && w.turnover === 1 && w.trend === 1);
+check("통근 15분 구간 점수", [10, 15, 16, 30, 31, 45, 60, 61, 75, 76, 120].map(commuteScore).join() === "100,100,80,80,60,60,40,20,20,0,0", [10, 15, 16, 30, 31, 45, 60, 61, 75, 76, 120].map(commuteScore).join());
+const ALL = ["academy", "commute", "turnover", "trend"] as const;
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+const w1 = metricShares(["school", "liquidity"], ALL);
+check("학원 1순위+환금성 2순위: 손바뀜 15%, 학원:통근 3:1, 가격흐름 0", near(w1.turnover, 0.15) && near(w1.academy, 0.6375) && near(w1.commute, 0.2125) && w1.trend === 0);
+const w2 = metricShares(["commute", "investment"], ALL);
+check("손바뀜 안 고르면 10%, 통근:가격흐름:학원 3:2:1", near(w2.turnover, 0.1) && near(w2.commute, 0.45) && near(w2.trend, 0.3) && near(w2.academy, 0.15));
+const w3 = metricShares(["school"], ["turnover"]);
+check("다른 지표가 없으면 손바뀜만", w3.turnover === 1 && w3.academy === 0);
+const w4 = metricShares(["liquidity"], ["academy", "turnover", "trend"]);
+check("재택: 통근 빼고 합 1", w4.commute === 0 && near(w4.academy + w4.turnover + w4.trend, 1));
+
+// 반경 카운터: 무작위 점으로 전수 계산과 비교
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const pts = Array.from({ length: 3000 }, () => ({ lat: 37.3 + rnd() * 0.4, lng: 126.8 + rnd() * 0.5 }));
+const counter = makeRadiusCounter(pts);
+const kx = 111.2 * Math.cos((37.5 * Math.PI) / 180);
+const brute = (q: { lat: number; lng: number }) => pts.filter((a) => ((a.lat - q.lat) * 111.2) ** 2 + ((a.lng - q.lng) * kx) ** 2 <= 9).length;
+check("반경 3km 격자 = 전수 계산", pts.slice(0, 200).every((q) => counter(q) === brute(q)));
 
 function cx(over: Partial<ComplexIndexEntry> & { aptSeq: string }): ComplexIndexEntry {
   return {
@@ -109,6 +127,24 @@ const index: ComplexIndexEntry[] = [
   check("학원 적은 단지에 약점 표시", b.weaknesses.some((x) => x.includes("학원")), b.weaknesses.join(" / "));
   check("통근 숫자 표시", a.commute?.minutes === 45 && a.commute.destinationLabel === "강남역");
   check("자금 개요 규제/비규제 2개", r.fundingOverviews.length === 2);
+
+  check("자금 묶음 순서: 가능한 곳 먼저", r.complexes.map((c) => c.funding.shortfallWon > 0).join().match(/^(false,?)*(true,?)*$/) !== null);
+  check("비중 표시 합 100", r.scoreShares.reduce((x, y) => x + y.percent, 0) === 100, JSON.stringify(r.scoreShares));
+
+  // 후보 많을 때: 묶음별 상한, 호출 상한, 한쪽이 모자라면 다른 쪽에 배분
+  const many = [
+    ...Array.from({ length: 40 }, (_, i) => cx({ aptSeq: `R${i}`, sggCd: "11350", sggNm: "노원구", regionCode: "seoul-nowon", regulated: true, lat: 37.6 + i * 0.0001 })),
+    ...Array.from({ length: 3 }, (_, i) => cx({ aptSeq: `G${i}`, lat: 37.59 + i * 0.0001 })),
+  ];
+  let n = 0;
+  const rm = await runPremiumPipeline(many, { answers: { ...answers, cashWon: 450_000_000 }, workplace: { lat: 37.4979, lng: 127.0276, label: "강남역" }, commuteLimitMinutes: 60, getCommute: async () => (n++, { minutes: 40, transfers: 0 }) });
+  const okN = rm.complexes.filter((c) => c.funding.shortfallWon <= 0).length;
+  check("카카오 호출 상한을 다 씀", n === MAX_COMMUTE_CALLS, `${n}`);
+  check("묶음마다 상한", okN === 3 && rm.complexes.length - okN === GROUP_SIZE, `가능 ${okN}, 추가 ${rm.complexes.length - okN}`);
+
+  // 자료 없는 지표는 빼고 계산, 화면엔 null
+  const rn = await runPremiumPipeline([cx({ aptSeq: "N", academy: null, trend: { changePercent: null, validCells: 0, sampleNote: "sigunguFallback" } })], { answers, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }) });
+  check("학원·가격흐름 자료 없음 → null", rn.complexes[0].academy === null && rn.complexes[0].priceTrend.changePercent === null);
 
   // 직장 없음 → 카카오 호출 없음, 점수 상위 그룹
   let called = 0;

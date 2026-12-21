@@ -33,7 +33,7 @@ export interface KaptBasic {
   lat?: number;
   lng?: number;
   /** 어디서 왔는지 — 없으면 K-apt API */
-  source?: "api" | "seoul-file" | "gg-file";
+  source?: "api" | "seoul-file" | "gg-file" | "reb-file";
 }
 
 const LIST_URL = "https://apis.data.go.kr/1613000/AptListService4/getSidoAptList4";

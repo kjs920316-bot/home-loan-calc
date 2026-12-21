@@ -100,8 +100,8 @@ export const testJusoFetch = onCall(
 
 const neisApiKey = defineSecret("NEIS_API_KEY");
 
-// NEIS 시도교육청코드 → juso 시도 파일. 베타는 서울·경기만.
-const ATPT_TO_JUSO_REGION: Record<string, JusoRegionKey> = { B10: "seoul", J10: "gyunggi" };
+// NEIS 시도교육청코드 → juso 시도 파일. 베타는 서울·경기·인천.
+const ATPT_TO_JUSO_REGION: Record<string, JusoRegionKey> = { B10: "seoul", J10: "gyunggi", E10: "incheon" };
 
 /**
  * NEIS 학원교습소정보 + juso 도로명 매칭으로 법정동별 입시·보습 학원 수를 내는 테스트 함수.
@@ -114,7 +114,7 @@ export const testAcademyFetch = onCall(
     const atptCode = (request.data as { atptCode?: string })?.atptCode;
     const region = atptCode ? ATPT_TO_JUSO_REGION[atptCode] : undefined;
     if (!atptCode || !region) {
-      throw new HttpsError("invalid-argument", "atptCode는 B10(서울) 또는 J10(경기)이어야 합니다.");
+      throw new HttpsError("invalid-argument", "atptCode는 B10(서울)·J10(경기)·E10(인천) 중 하나여야 합니다.");
     }
 
     const startedAt = Date.now();

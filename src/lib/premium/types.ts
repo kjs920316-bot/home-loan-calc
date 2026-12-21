@@ -1,9 +1,9 @@
 export type PriorityTag = "commute" | "school" | "investment" | "liquidity";
 
 export const PRIORITY_TAGS: { id: PriorityTag; label: string; description: string }[] = [
-  { id: "commute", label: "직주근접", description: "직장까지의 거리가 가까운 동네" },
-  { id: "school", label: "학군", description: "교육 여건이 좋은 동네" },
-  { id: "investment", label: "투자가치", description: "재개발·리모델링 등 향후 가치 상승 가능성" },
+  { id: "commute", label: "직주근접", description: "직장 역까지 통근시간이 짧은 곳" },
+  { id: "school", label: "학원가", description: "반경 3km 안에 입시·보습 학원이 많은 곳(학교 정보는 아직 없음)" },
+  { id: "investment", label: "최근 가격흐름", description: "최근 6개월간 동네 실거래가가 오른 곳(과거 통계, 전망 아님)" },
   { id: "liquidity", label: "환금성", description: "거래가 활발해서 되팔기 쉬운 동네(거래량 기준)" },
 ];
 

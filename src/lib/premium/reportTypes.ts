@@ -17,7 +17,7 @@ import type { FundingAtPrice } from "./funding";
  * 규제/비규제 지역별로 요약한다(같은 가격이어도 LTV가 달라 대출이 다름).
  */
 export interface FundingOverview {
-  /** 예: "서울·규제지역 경기", "비규제 경기" */
+  /** 예: "서울·규제지역 경기", "비규제지역 (경기 일부·인천)" */
   regionLabel: string;
   regulated: boolean;
   /** 희망 가격대 상단 가격에서의 자금 계산 */
@@ -57,12 +57,12 @@ export interface ReportComplex {
     transfers: number;
   } | null;
 
-  /** 법정동 단위 입시·검정 및 보습 학원 수와 서울·경기 법정동 중 백분위 */
+  /** 단지 반경 3km 입시·검정 및 보습 학원 수와 서울·경기·인천 색인 단지 중 백분위. 좌표가 없으면 null */
   academy: {
     count: number;
     /** 상위 몇 %인지(작을수록 많음). 예: 0.3 → 상위 0.3% */
     topPercent: number;
-  };
+  } | null;
 
   /** 연 거래건수 ÷ 세대수. 세대수 매칭 실패 시 null */
   turnover: {
@@ -73,7 +73,8 @@ export interface ReportComplex {
 
   /** 같은 단지·같은 평형끼리 최근 6개월 vs 직전 6개월 중앙가 비교(정의C) */
   priceTrend: {
-    changePercent: number;
+    /** 자료 없으면 null */
+    changePercent: number | null;
     /** 비교에 쓴 (단지×면적) 칸 수 */
     validCells: number;
     /** 칸이 적어 시군구 값과 섞었거나 대체한 경우 */
@@ -95,8 +96,12 @@ export interface PremiumReport {
   fundingOverviews: FundingOverview[];
   /** 통근 필터 기준(분). 직장 미입력이면 null */
   commuteLimitMinutes: number | null;
-  /** 희망 가격대 + 필터 통과 — 순위 없이 묶음 */
+  /** 희망 가격대 + 필터 통과. "지금 자금으로 가능"(부족분 0)이 먼저, 그다음 "추가 자금 필요". 묶음 안은 가격순 */
   complexes: ReportComplex[];
+  /** 통근 조회 전 후보 수(자금 묶음별) */
+  candidateCounts: { affordable: number; needsExtra: number };
+  /** 이번 리포트에 적용한 점수 비중(%) */
+  scoreShares: { label: string; percent: number }[];
   /** 필터 단계별로 몇 개가 남았는지 — "왜 이것들인지"의 근거 */
   funnel: { label: string; count: number }[];
   caveats: string[];

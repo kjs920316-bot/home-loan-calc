@@ -16,7 +16,6 @@ import {
   AREA_BAND_LABEL,
   AreaBand,
 } from "@/lib/premium/types";
-import { splitScorableTags } from "@/lib/premium/score";
 import MoneyInput from "./MoneyInput";
 import StepShell from "./ui/StepShell";
 import OptionButton from "./ui/OptionButton";
@@ -161,17 +160,10 @@ export default function PremiumQuestionFlow() {
           </ul>
         </section>
 
-        {splitScorableTags(answers.priorityTags).excluded.length > 0 && (
+        {answers.commuteNotNeeded && answers.priorityTags.includes("commute") && (
           <section className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
             <p className="text-sm text-slate-600">
-              선택하신 우선순위 중{" "}
-              <strong>
-                {splitScorableTags(answers.priorityTags)
-                  .excluded.map((tag) => PRIORITY_TAGS.find((t) => t.id === tag)?.label)
-                  .join(", ")}
-              </strong>
-              은(는) 아직 반영할 데이터 소스를 준비 중이라, 실제 분석에는 반영되지 않아요. 준비되는
-              대로 반영할 예정이에요.
+              &ldquo;출퇴근 상관없음&rdquo;을 고르셔서 우선순위 중 <strong>직주근접</strong>은 분석에 반영되지 않아요.
             </p>
           </section>
         )}

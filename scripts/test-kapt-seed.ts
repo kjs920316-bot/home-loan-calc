@@ -1,4 +1,8 @@
-import { ggRowsToSeed, mergeSeed, parseCsv, seoulRowToSeed, type SeedBasic } from "../src/lib/kapt/seed";
+import { INCHEON_OLD_GU, incheonRowsToSeed, ggRowsToSeed, mergeSeed, parseCsv, seoulRowToSeed, type SeedBasic } from "../src/lib/kapt/seed";
+import { EXAM_PREP_REALM } from "../src/lib/academy/aggregate";
+import { fetchWithRetry } from "../src/lib/academy/client";
+import { examPrepPoints } from "../src/lib/academy/radius";
+import type { AcademyItem } from "../src/lib/academy/types";
 import type { KaptBasic } from "../src/lib/kapt/client";
 
 let fail = 0;
@@ -33,4 +37,43 @@ check("API 우선 + 도로명·좌표 보충", m.merged.X.households === 300 && 
 check("seed는 목록 bjdCode로 덮음", m.merged.Y.bjdCode === "1159010700");
 check("목록에 없는 코드는 버림", !m.merged.Z && m.fromApi === 1 && m.fromSeed === 1);
 
-if (fail) process.exit(1);
+const dongs = new Map([
+  ["금곡동", [{ sggCd: "28125", sggNm: "제물포구" }, { sggCd: "28290", sggNm: "검단구" }]],
+  ["송도동", [{ sggCd: "28185", sggNm: "연수구" }]],
+]);
+const reb = (o: Record<string, string>) => ({ 단지고유번호: "1", 단지종류: "1", 세대수: "700", 도로명주소: "검단로 1", 단지명_공시가격: "가", 사용승인일: "2020-01-02", ...o });
+const inc = incheonRowsToSeed(
+  [
+    reb({ 주소: "인천광역시 서구 금곡동 10-1" }),
+    reb({ 단지고유번호: "2", 주소: "인천광역시 연수구 송도동 3" }),
+    reb({ 단지고유번호: "3", 단지종류: "3", 주소: "인천광역시 연수구 송도동 4" }),
+    reb({ 단지고유번호: "4", 주소: "부산광역시 서구 금곡동 4" }),
+  ],
+  dongs
+);
+check("인천: 아파트만, 인천만", inc.length === 2);
+check("인천: 옛 서구 금곡동 → 검단구", inc[0].bjdCode === "2829000000" && inc[0].doroJuso === "인천광역시 검단구 검단로 1");
+check("인천: 지번", inc[0].jibun === "10-1" && inc[1].umdNm === "송도동");
+const m2 = mergeSeed([], {}, new Map(inc.map((s) => [s.kaptCode, s])));
+check("부동산원 단지는 K-apt 목록에 없어도 유지", m2.fromSeed === 2);
+
+// 학원 좌표: 인천 옛 구 이름은 현재 구로 바꿔 찾고, 서울 중구 좌표를 쓰지 않는다
+const ac = (roadAddress: string) => ({ realmScNm: EXAM_PREP_REALM, roadAddress }) as AcademyItem;
+const coord = new Map([["중구|신포로|1|0", { lat: 37.56, lng: 126.99 }], ["제물포구|신포로|1|0", { lat: 37.47, lng: 126.62 }], ["검단구|검단로|5|0", { lat: 37.6, lng: 126.66 }]]);
+const pts = examPrepPoints([ac("인천광역시 중구 신포로 1"), ac("인천광역시 서구 검단로 5"), ac("인천광역시 중구 없는로 9")], coord, INCHEON_OLD_GU);
+check("인천 옛 구 학원 좌표", pts.points.length === 2 && pts.points[0].lat === 37.47 && pts.unresolved === 1);
+
+async function retryTests() {
+  let n = 0;
+  const flaky = (async () => {
+    if (++n < 3) throw new Error("fetch failed");
+    return new Response("ok");
+  }) as unknown as typeof fetch;
+  await fetchWithRetry("x", [1, 1, 1], flaky);
+  check("NEIS 재시도 후 성공", n === 3);
+  let m = 0;
+  const bad = (async () => (m++, new Response("", { status: 400 }))) as unknown as typeof fetch;
+  const threw = await fetchWithRetry("x", [1, 1], bad).then(() => false, () => true);
+  check("NEIS 4xx는 재시도 안 함", threw && m === 1);
+}
+retryTests().then(() => process.exit(fail ? 1 : 0));

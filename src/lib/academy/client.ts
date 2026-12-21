@@ -8,6 +8,28 @@ export function computeAcademyPageCount(totalCount: number, pSize: number): numb
   return Math.max(1, Math.ceil(totalCount / pSize));
 }
 
+/**
+ * 연결 시간 초과(ConnectTimeoutError, 2026-12-21 배치 실패 원인)·5xx·429는 쉬었다 다시 부른다.
+ * 4xx는 다시 불러도 같으므로 바로 던진다. 오류 문구에 URL(인증키)을 넣지 않는다.
+ */
+export async function fetchWithRetry(url: string, waitsMs = [2000, 5000, 15000, 30000], doFetch: typeof fetch = fetch): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let reason: string;
+    try {
+      const res = await doFetch(url);
+      if (res.ok) return res;
+      reason = `${res.status} ${res.statusText}`;
+      if (res.status < 500 && res.status !== 429) throw Object.assign(new Error(`NEIS API 호출 실패: ${reason}`), { fatal: true });
+    } catch (e) {
+      if ((e as { fatal?: boolean }).fatal) throw e;
+      reason = String((e as { cause?: { code?: string } }).cause?.code ?? (e as Error).message);
+    }
+    if (attempt >= waitsMs.length) throw new Error(`NEIS API 호출 실패(${attempt + 1}회): ${reason}`);
+    console.warn(`[neis] 재시도 ${attempt + 1}: ${reason}`);
+    await new Promise((r) => setTimeout(r, waitsMs[attempt]));
+  }
+}
+
 type NeisRow = Record<string, unknown>;
 
 // ADMST_ZONE_NM(행정구역명) 필터는 문서상 지원되지만, 2026-12-19 실제 발급 키로 호출하면
@@ -27,10 +49,7 @@ async function fetchAcademyPage(params: {
     ATPT_OFCDC_SC_CODE: params.atptCode,
   });
 
-  const res = await fetch(`${BASE_URL}?${query.toString()}`);
-  if (!res.ok) {
-    throw new Error(`NEIS API 호출 실패: ${res.status} ${res.statusText}`);
-  }
+  const res = await fetchWithRetry(`${BASE_URL}?${query.toString()}`);
   const json = (await res.json()) as {
     acaInsTiInfo?: [{ head: [{ list_total_count: number }, unknown] }, { row: NeisRow[] }];
     RESULT?: { CODE: string; MESSAGE: string };

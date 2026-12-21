@@ -6,7 +6,7 @@
  *  - K-apt 세대수(지번 연결, src/lib/kapt/join.ts)
  *  - 좌표: K-apt 도로명주소 → juso 위치정보요약DB 도로명+건물번호(학원 동 매칭과 같은 방식).
  *    이름 매칭(서울 78%·분당 68%)보다 정확해서 이쪽을 씀. 출입구 여러 개면 평균.
- *  - 학원: 법정동별 입시·보습 학원 수 + 서울·경기 법정동 중 백분위
+ *  - 학원: 단지 반경 3km 입시·보습 학원 수 + 서울·경기·인천 색인 단지 중 백분위(2026-12-21, 이전엔 법정동 단위)
  *  - 규제지역 코드(regulations.ts) — 자금 계산표용
  *
  * 카카오 통근시간은 여기 넣지 않는다(저장·캐시 금지 약관).
@@ -44,7 +44,7 @@ export interface ComplexIndexEntry {
   deals12m: number;
   areas: AreaStat[];
   trend: ReturnType<typeof resolveDongTrend>;
-  /** 학원 백분위 — 법정동 매칭 실패면 null */
+  /** 반경 3km 입시·보습 학원 수와 색인 단지 중 상위 % — 단지 좌표가 없으면 null */
   academy: { count: number; topPercent: number } | null;
 }
 
@@ -91,7 +91,7 @@ export function coordForDoroJuso(
 /**
  * 시군구명(juso 형식: "강남구", "성남시 분당구", "화성시 동탄구", "가평군") → REGIONS code.
  * 서울은 구 이름, 경기는 규제지역 목록의 이름과 같으면 그 코드, 시 전체 지정(과천·광명 등)은 시 이름으로,
- * 나머지는 "그 외 경기도 지역"(비규제).
+ * 나머지는 "그 외 경기도 지역"(비규제). 인천은 구분 없이 "인천광역시"(비규제).
  */
 export function regionCodeForSigungu(sggCd: string, sggNm: string): string {
   if (sggCd.startsWith("11")) {
@@ -99,6 +99,7 @@ export function regionCodeForSigungu(sggCd: string, sggNm: string): string {
     if (r) return r.code;
     throw new Error(`서울 구 이름을 REGIONS에서 못 찾음: ${sggNm}`);
   }
+  if (sggCd.startsWith("28")) return "incheon";
   const gg = REGIONS.filter((x) => x.provinceCode === "gyeonggi" && x.code !== "gyeonggi-other");
   const exact = gg.find((x) => x.name === sggNm);
   if (exact) return exact.code;
@@ -108,20 +109,15 @@ export function regionCodeForSigungu(sggCd: string, sggNm: string): string {
   return "gyeonggi-other";
 }
 
-/** 학원 법정동 키("성남시 분당구 정자동"). RTMS 읍면 지역은 "봉담읍 상리" → juso 읍면동명 "봉담읍". */
-export function academyDongKey(sggNm: string, umdNm: string): string {
-  return `${sggNm} ${umdNm.split(" ")[0]}`;
-}
-
 /**
- * 학원 수 백분위 → "상위 몇 %"(작을수록 많음). 모집단은 dongKeys 전체(학원 0개 동 포함).
+ * 학원 수 백분위 → "상위 몇 %"(작을수록 많음). 모집단은 counts의 키 + extraKeys(0개로 침).
  * 동점은 중간 순위(수치검증반 정의: P=(미만+0.5×동점)/N).
  */
 export function academyTopPercents(
   counts: Record<string, number>,
-  dongKeys: Iterable<string>
+  extraKeys: Iterable<string>
 ): Map<string, { count: number; topPercent: number }> {
-  const keys = new Set(dongKeys);
+  const keys = new Set(extraKeys);
   for (const k of Object.keys(counts)) keys.add(k);
   const values = [...keys].map((k) => counts[k] ?? 0).sort((a, b) => a - b);
   const n = values.length;
@@ -151,9 +147,10 @@ export function buildComplexIndex(params: {
   sigungu: SigunguSnapshot[];
   kapt: KaptIndexInput[];
   coordIndex: Map<string, { lat: number; lng: number }>;
-  academy: Map<string, { count: number; topPercent: number }>;
+  /** 좌표 → 반경 안 입시·보습 학원 수 */
+  countAcademies: (p: { lat: number; lng: number }) => number;
 }): { complexes: ComplexIndexEntry[]; stats: ComplexIndexFile["stats"] } {
-  const { sigungu, kapt, coordIndex, academy } = params;
+  const { sigungu, kapt, coordIndex, countAcademies } = params;
   const rtms = sigungu.flatMap((s) => s.complexes);
   const joined = joinKaptToRtms(rtms, kapt);
   const kaptByCode = new Map(kapt.map((k) => [k.kaptCode, k]));
@@ -172,7 +169,7 @@ export function buildComplexIndex(params: {
       const coord =
         (k ? coordForDoroJuso(k.doroJuso, coordIndex) : null) ??
         (k?.lat && k?.lng ? { lat: k.lat, lng: k.lng } : null);
-      const ac = academy.get(academyDongKey(s.sggNm, c.umdNm)) ?? null;
+      const ac = coord ? { count: countAcademies(coord), topPercent: 0 } : null; // topPercent는 전체를 다 센 뒤 채움
       if (coord) withCoords++;
       if (ac) withAcademy++;
       complexes.push({
@@ -194,6 +191,11 @@ export function buildComplexIndex(params: {
       });
     }
   }
+  const tops = academyTopPercents(
+    Object.fromEntries(complexes.filter((c) => c.academy).map((c) => [c.aptSeq, c.academy!.count])),
+    []
+  );
+  for (const c of complexes) if (c.academy) c.academy.topPercent = tops.get(c.aptSeq)!.topPercent;
   return {
     complexes,
     stats: { rtmsComplexes: rtms.length, joinedHouseholds: complexes.length, withCoords, withAcademy },

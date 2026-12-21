@@ -3,9 +3,10 @@
  *
  *  1. 희망 가격대 × 평형(전용면적 구간): 단지·면적 칸의 최근 3개월 가중평균가(0.4/0.3/0.3)가 가격대 안
  *  2. 500세대 이상(사용자 결정 2026-12-19)
- *  3. 점수: 학원 백분위 / 회전율(연 거래÷세대수) / 가격흐름 — 후보 안에서 백분위, 우선순위 태그로 가중
- *  4. 직장 입력 시: 직선거리 사전 컷 → 점수 높은 순으로 카카오 실시간 조회(호출 상한) → 통근 X분 이내
- *  5. 상위 그룹(순위 없이 가격순 표시) + 단지별 자금 계산표
+ *  3. 점수(2026-12-21 개편): 학원(반경 3km)·손바뀜·가격흐름은 후보 안 백분위, 통근은 15분 구간 점수. 비중은 metricShares
+ *  4. "지금 자금으로 가능"/"추가 자금 필요" 두 묶음으로 나누고, 직장 입력 시 묶음마다 예상 점수 높은 순으로
+ *     카카오 실시간 조회(합쳐서 호출 상한) → 통근 한도 초과 제외 → 실제 통근시간으로 다시 점수
+ *  5. 묶음마다 상위 GROUP_SIZE곳(순위 없이 가격순 표시) + 단지별 자금 계산표
  *
  * 카카오 통근시간은 화면 숫자로만 쓰고 저장·AI 입력 금지(데브톡 FAQ 2026-12-16).
  * 그래서 이 결과(PremiumReport)를 Gemini 프롬프트에 통째로 넘기면 안 된다.
@@ -14,15 +15,16 @@
 import { formatEokwon, formatKoreanWon } from "../money";
 import { haversineDistanceMeters } from "../geo/haversine";
 import { getRegion } from "../regulations";
-import { computeFundingAtPrice, explainMortgageLimit } from "./funding";
+import { computeFundingAtPrice, explainMortgageLimit, type FundingAtPrice } from "./funding";
 import type { ComplexIndexEntry } from "./complexIndex";
 import { areaPrice, type AreaPrice } from "../rtms/batch";
 import type { FundingOverview, PremiumReport, ReportComplex } from "./reportTypes";
 import { AREA_BAND_LABEL, AREA_BAND_RANGE, PRIORITY_TAGS, type PremiumAnswers, type PriorityTag } from "./types";
 
 export const MIN_HOUSEHOLDS = 500;
-export const TOP_GROUP_SIZE = 6;
-/** 리포트 1건당 카카오 호출 상한 — 무료 일 1,000건 기준 하루 약 40~50건 리포트 */
+/** 자금 묶음마다 보여줄 단지 수 */
+export const GROUP_SIZE = 5;
+/** 리포트 1건당 카카오 호출 상한 — 무료 일 1,000건 기준 하루 최소 50건 리포트 */
 export const MAX_COMMUTE_CALLS = 20;
 /**
  * 직선거리 사전 컷: 통근 한도(분) × 0.6km. 대중교통 평균 속도가 직선 기준 시속 36km를 넘는 경우는
@@ -37,8 +39,8 @@ export const REPORT_CAVEATS = [
   "주담대는 1금융권 DSR 40%, 금리 4.5%+스트레스 금리, 30년, 방공제 적용(모기지보험 미가입) 기준 추정치입니다. 실제 한도는 은행 심사로 정해집니다.",
   "부족분에는 신용대출이 아직 반영되지 않았습니다. 신용대출도 DSR에 포함되므로 주담대를 많이 받을수록 신용대출 여유는 줄어듭니다.",
   "표시 가격은 같은 단지·같은 평형의 최근 3개월 실거래를 박스플롯(사분위 범위 1.5배) 기준으로 극단값을 뺀 뒤, 최근 달 40%·나머지 두 달 30%씩 가중평균한 값입니다. 신고 지연 때문에 가장 최근 달은 약 두 달 전입니다.",
-  "가격흐름은 같은 단지·같은 평형끼리 비교한 값이며, 표본이 적으면 시군구 값과 섞어 표시합니다.",
-  "학원 수는 교육청에 등록된 '입시·검정 및 보습' 학원 기준이며 학교 정보는 포함하지 않습니다.",
+  "가격흐름은 단지가 아니라 동네(법정동) 값입니다. 같은 단지·같은 평형끼리 비교한 변화율의 동네 중앙값이며, 표본이 적으면 시군구 값과 섞습니다.",
+  "학원 수는 단지에서 직선 3km 안에 있는, 교육청 등록 '입시·검정 및 보습' 학원 수입니다. 학교 정보는 포함하지 않습니다.",
   "통근시간은 조회 시점의 카카오 대중교통 경로 기준이며 출퇴근 혼잡은 반영되지 않습니다.",
   "평형은 전용면적 기준입니다. 방·화장실 구성은 같은 평형이라도 단지마다 다르니 단지 평면도에서 확인해 주세요.",
 ];
@@ -46,6 +48,7 @@ export const REPORT_CAVEATS = [
 export const REPORT_SOURCES = [
   "국토교통부 실거래가 공개시스템 자료 활용",
   "국토교통부 공동주택관리정보시스템(K-apt) 세대수",
+  "한국부동산원 공동주택 단지 식별정보(인천 세대수)",
   "NEIS 학원교습소정보",
   "행정안전부 도로명주소(위치정보요약DB)",
   "카카오맵 대중교통 경로",
@@ -81,7 +84,9 @@ interface Candidate {
   outlierCount: number;
   turnover: number;
   score: number;
-  pct: { academy: number | null; turnover: number; trend: number | null };
+  /** 0~100. 통근은 백분위가 아니라 15분 구간 점수(조회 전엔 직선거리 추정) */
+  pct: { academy: number | null; turnover: number; trend: number | null; commute: number | null };
+  funding: FundingAtPrice;
   commute?: CommuteResult;
 }
 
@@ -114,15 +119,47 @@ export function percentileOf(sorted: number[], v: number): number {
   return Math.round(((below + 0.5 * ties) / sorted.length) * 100);
 }
 
-/** 우선순위 태그 → 지표 가중치. 기본 1, 1순위 +2, 2순위 +1. 직주근접은 필터라 가중치 없음. */
-export function metricWeights(tags: PriorityTag[]): { academy: number; turnover: number; trend: number } {
-  const w = { academy: 1, turnover: 1, trend: 1 };
-  const map: Partial<Record<PriorityTag, keyof typeof w>> = { school: "academy", liquidity: "turnover", investment: "trend" };
-  tags.forEach((t, i) => {
-    const m = map[t];
-    if (m) w[m] += i === 0 ? 2 : 1;
-  });
-  return w;
+/** 통근 15분 구간 점수(사용자 결정 2026-12-21): 15분 이내 100, 이후 15분마다 −20, 75분 초과 0 */
+export function commuteScore(minutes: number): number {
+  return Math.max(0, 100 - 20 * Math.max(0, Math.ceil(minutes / 15) - 1));
+}
+
+/** 조회 순서를 정할 때만 쓰는 통근 추정(분). 직선거리 기반 어림값(가정) — 화면·최종 점수에는 쓰지 않는다. */
+export function estimateCommuteMinutes(straightKm: number): number {
+  return 15 + 1.5 * straightKm;
+}
+
+export type MetricKey = "academy" | "commute" | "turnover" | "trend";
+
+/** 손바뀜 비중은 고정(사용자 결정 2026-12-21: 10~15%) — 환금성을 고르면 15%, 아니면 10% */
+export const TURNOVER_SHARE = { base: 0.1, selected: 0.15 };
+
+/**
+ * 우선순위 태그 → 지표 비중(합 1). 손바뀜을 뺀 나머지를 학원·통근·가격흐름이 나눠 갖는다:
+ * 1순위 3, 2순위 2, 안 고르면 학원·통근 1, 가격흐름 0. available에 없는 지표(자료 없음, 재택)는 빼고 다시 나눈다.
+ */
+export function metricShares(tags: PriorityTag[], available: Iterable<MetricKey>): Record<MetricKey, number> {
+  const has = new Set(available);
+  const tagOf: Record<Exclude<MetricKey, "turnover">, PriorityTag> = { academy: "school", commute: "commute", trend: "investment" };
+  const base = { academy: 1, commute: 1, trend: 0 };
+  const raw = { academy: 0, commute: 0, trend: 0 };
+  let sum = 0;
+  for (const k of ["academy", "commute", "trend"] as const) {
+    if (!has.has(k)) continue;
+    const rank = tags.indexOf(tagOf[k]);
+    raw[k] = rank === 0 ? 3 : rank === 1 ? 2 : base[k];
+    sum += raw[k];
+  }
+  if (sum === 0) return { academy: 0, commute: 0, trend: 0, turnover: 1 };
+  const turnover = tags.includes("liquidity") ? TURNOVER_SHARE.selected : TURNOVER_SHARE.base;
+  const rest = 1 - turnover;
+  return { academy: (raw.academy / sum) * rest, commute: (raw.commute / sum) * rest, trend: (raw.trend / sum) * rest, turnover };
+}
+
+function scoreOf(tags: PriorityTag[], pct: Candidate["pct"]): number {
+  const keys = (Object.keys(pct) as MetricKey[]).filter((k) => pct[k] !== null);
+  const share = metricShares(tags, keys);
+  return keys.reduce((sum, k) => sum + share[k] * pct[k]!, 0);
 }
 
 function topPercentLabel(pct: number) {
@@ -133,7 +170,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   const { answers, workplace, commuteLimitMinutes } = input;
   const now = input.now ?? new Date();
   const range = AREA_BAND_RANGE[answers.areaBand];
-  const funnel: PremiumReport["funnel"] = [{ label: "서울·경기 단지(세대수 확인)", count: index.length }];
+  const funnel: PremiumReport["funnel"] = [{ label: "서울·경기·인천 단지(세대수 확인)", count: index.length }];
 
   // 1. 가격대 × 면적
   const priced: Candidate[] = [];
@@ -149,7 +186,8 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       outlierCount: cell.price.outlierCount,
       turnover: c.deals12m / c.households,
       score: 0,
-      pct: { academy: null, turnover: 0, trend: null },
+      pct: { academy: null, turnover: 0, trend: null, commute: null },
+      funding: computeFundingAtPrice(cell.price.priceWon, answers, c.regionCode),
     });
   }
   funnel.push({ label: "희망 가격대·평형", count: priced.length });
@@ -161,45 +199,62 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   // 3. 점수(후보 안 백분위)
   const turnovers = big.map((p) => p.turnover).sort((a, b) => a - b);
   const trends = big.map((p) => p.c.trend.changePercent).filter((v): v is number => v !== null).sort((a, b) => a - b);
-  const w = metricWeights(answers.priorityTags);
+  const academies = big.flatMap((p) => (p.c.academy ? [p.c.academy.count] : [])).sort((a, b) => a - b);
+  const tags = answers.priorityTags;
   for (const p of big) {
     p.pct.turnover = percentileOf(turnovers, p.turnover);
     p.pct.trend = p.c.trend.changePercent === null ? null : percentileOf(trends, p.c.trend.changePercent);
-    p.pct.academy = p.c.academy ? Math.round(100 - p.c.academy.topPercent) : null;
-    // 값이 없는 지표는 중간값(50)으로 — 없다고 0점 주면 데이터 누락이 감점이 됨
-    p.score =
-      (w.academy * (p.pct.academy ?? 50) + w.turnover * p.pct.turnover + w.trend * (p.pct.trend ?? 50)) /
-      (w.academy + w.turnover + w.trend);
+    // 후보끼리 비교 — 수도권 전체 백분위를 쓰면 후보가 위쪽에 몰려 비중만큼 작동하지 않음(수치검증 2026-12-21)
+    p.pct.academy = p.c.academy ? percentileOf(academies, p.c.academy.count) : null;
   }
-  big.sort((a, b) => b.score - a.score);
 
-  // 4. 통근
-  let group: Candidate[];
+  // 4. 자금 묶음 + 통근
+  const byScore = (a: Candidate, b: Candidate) => b.score - a.score;
+  const split = (list: Candidate[]) => [list.filter((p) => p.funding.shortfallWon <= 0), list.filter((p) => p.funding.shortfallWon > 0)];
+  let pools: Candidate[][];
   if (workplace && commuteLimitMinutes) {
     const maxKm = commuteLimitMinutes * STRAIGHT_KM_PER_MINUTE;
-    const near = big.filter(
-      (p) => p.c.lat !== null && p.c.lng !== null && haversineDistanceMeters({ lat: p.c.lat, lng: p.c.lng! }, workplace) / 1000 <= maxKm
-    );
+    const near = big.filter((p) => {
+      if (p.c.lat === null || p.c.lng === null) return false;
+      const km = haversineDistanceMeters({ lat: p.c.lat, lng: p.c.lng }, workplace) / 1000;
+      p.pct.commute = commuteScore(estimateCommuteMinutes(km));
+      p.score = scoreOf(tags, p.pct);
+      return km <= maxKm;
+    });
     funnel.push({ label: `직선 ${Math.round(maxKm)}km 이내`, count: near.length });
-    group = [];
-    let calls = 0;
-    for (const p of near) {
-      if (group.length >= TOP_GROUP_SIZE || calls >= MAX_COMMUTE_CALLS) break;
-      calls++;
-      p.commute = await input.getCommute({ lat: p.c.lat!, lng: p.c.lng! }, workplace);
-      if (p.commute.minutes !== null && p.commute.minutes <= commuteLimitMinutes) group.push(p);
+    pools = split(near);
+    // 묶음마다 절반씩, 한쪽 후보가 모자라면 남는 만큼 다른 쪽에
+    const half = MAX_COMMUTE_CALLS / 2;
+    const n0 = Math.min(pools[0].length, Math.max(half, MAX_COMMUTE_CALLS - pools[1].length));
+    const n1 = Math.min(pools[1].length, MAX_COMMUTE_CALLS - n0);
+    const targets = [...pools[0].sort(byScore).slice(0, n0), ...pools[1].sort(byScore).slice(0, n1)];
+    for (let i = 0; i < targets.length; i += 4) {
+      await Promise.all(
+        targets.slice(i, i + 4).map(async (p) => {
+          p.commute = await input.getCommute({ lat: p.c.lat!, lng: p.c.lng! }, workplace);
+        })
+      );
     }
-    funnel.push({ label: `통근 ${commuteLimitMinutes}분 이내(점수 높은 순 ${calls}곳 조회)`, count: group.length });
-  } else {
-    group = big.slice(0, TOP_GROUP_SIZE);
+    const passed = targets.filter((p) => p.commute && p.commute.minutes !== null && p.commute.minutes <= commuteLimitMinutes);
+    for (const p of passed) {
+      p.pct.commute = commuteScore(p.commute!.minutes!);
+      p.score = scoreOf(tags, p.pct);
+    }
+    funnel.push({ label: `통근 ${commuteLimitMinutes}분 이내(예상 점수 높은 ${targets.length}곳 조회)`, count: passed.length });
+    const candidateCounts = [pools[0].length, pools[1].length];
+    pools = split(passed);
+    return build(pools, candidateCounts);
   }
-  funnel.push({ label: "상위 그룹", count: group.length });
+  for (const p of big) p.score = scoreOf(tags, p.pct);
+  pools = split(big);
+  return build(pools, [pools[0].length, pools[1].length]);
 
-  // 5. 리포트 단지 카드(순위 대신 가격순)
-  group.sort((a, b) => a.priceWon - b.priceWon);
-  const complexes = group.map((p) => toReportComplex(p, answers, workplace, now));
-
-  return {
+  function build(groups: Candidate[][], candidateCounts: number[]): PremiumReport {
+    // 5. 묶음마다 상위 GROUP_SIZE곳, 묶음 안에서는 순위 대신 가격순
+    const group = groups.flatMap((g) => [...g].sort(byScore).slice(0, GROUP_SIZE).sort((a, b) => a.priceWon - b.priceWon));
+    funnel.push({ label: "상위 그룹", count: group.length });
+    const shares = metricShares(tags, workplace && commuteLimitMinutes ? ["academy", "commute", "turnover", "trend"] : ["academy", "turnover", "trend"]);
+    return {
     generatedAt: now.toISOString(),
     inputSummary: inputSummary(answers, workplace),
     priorityLabels: answers.priorityTags.map((t) => PRIORITY_TAGS.find((x) => x.id === t)?.label ?? t),
@@ -207,33 +262,53 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
     desiredPriceMaxWon: answers.desiredPriceMaxWon,
     fundingOverviews: fundingOverviews(answers, group),
     commuteLimitMinutes: workplace ? commuteLimitMinutes : null,
-    complexes,
+    complexes: group.map((p) => toReportComplex(p, workplace, now)),
+    candidateCounts: { affordable: candidateCounts[0], needsExtra: candidateCounts[1] },
+    scoreShares: displayShares(shares),
     funnel,
     caveats: REPORT_CAVEATS,
     sources: REPORT_SOURCES,
-  };
+    };
+  }
 }
 
-function toReportComplex(p: Candidate, answers: PremiumAnswers, workplace: Workplace | null, now: Date): ReportComplex {
+const METRIC_LABELS: [MetricKey, string][] = [
+  ["academy", "학원"],
+  ["commute", "통근"],
+  ["turnover", "손바뀜"],
+  ["trend", "가격흐름"],
+];
+
+/** 화면용 정수 비중 — 반올림해도 합이 100이 되게 가장 큰 항목에서 맞춘다 */
+function displayShares(shares: Record<MetricKey, number>): { label: string; percent: number }[] {
+  const out = METRIC_LABELS.filter(([k]) => shares[k] > 0).map(([k, label]) => ({ label, percent: Math.round(shares[k] * 100) }));
+  const top = out.reduce((a, b) => (b.percent > a.percent ? b : a));
+  top.percent += 100 - out.reduce((sum, x) => sum + x.percent, 0);
+  return out;
+}
+
+function toReportComplex(p: Candidate, workplace: Workplace | null, now: Date): ReportComplex {
   const c = p.c;
-  const funding = computeFundingAtPrice(p.priceWon, answers, c.regionCode);
+  const funding = p.funding;
   const turnoverPct = Math.round(p.turnover * 1000) / 10;
 
   const strengths: { label: string; weak: string; pct: number }[] = [];
   if (p.pct.academy !== null)
     strengths.push({
-      label: `학원 수 서울·경기 동 중 상위 ${c.academy!.topPercent}%`,
-      weak: `학원 수 서울·경기 동 중 상위 ${c.academy!.topPercent}%(적은 편)`,
+      label: `반경 3km 학원 수 후보 중 ${topPercentLabel(p.pct.academy)}`,
+      weak: `반경 3km 학원 ${c.academy!.count}개(후보 중 적은 편)`,
       pct: p.pct.academy,
     });
   strengths.push({ label: `손바뀜 후보 중 ${topPercentLabel(p.pct.turnover)}`, weak: `손바뀜 후보 중 하위 ${Math.max(1, p.pct.turnover)}%`, pct: p.pct.turnover });
   if (p.pct.trend !== null)
     strengths.push({ label: `가격흐름 후보 중 ${topPercentLabel(p.pct.trend)}`, weak: `가격흐름 후보 중 하위 ${Math.max(1, p.pct.trend)}%`, pct: p.pct.trend });
+  if (p.commute && p.commute.minutes !== null)
+    strengths.push({ label: `통근 ${p.commute.minutes}분`, weak: `통근 ${p.commute.minutes}분(먼 편)`, pct: commuteScore(p.commute.minutes) });
   strengths.sort((a, b) => b.pct - a.pct);
 
   const weaknesses: string[] = [];
   for (const s of strengths) if (s.pct < 30) weaknesses.push(s.weak);
-  if (c.academy === null) weaknesses.push("학원 수 동 매칭 실패(비교 불가)");
+  if (c.academy === null) weaknesses.push("학원 수 자료 없음");
   const age = c.buildYear ? now.getFullYear() - c.buildYear : null;
   if (age !== null && age >= 30) weaknesses.push(`준공 ${age}년차`);
   if (funding.shortfallWon > 0) weaknesses.push(`현금+주담대 외 부족분 약 ${formatEokwon(funding.shortfallWon, 1)}`);
@@ -258,9 +333,9 @@ function toReportComplex(p: Candidate, answers: PremiumAnswers, workplace: Workp
       workplace && p.commute && p.commute.minutes !== null
         ? { destinationLabel: workplace.label, minutes: p.commute.minutes, transfers: p.commute.transfers ?? 0 }
         : null,
-    academy: c.academy ?? { count: 0, topPercent: 100 },
+    academy: c.academy,
     turnover: { annualRatePercent: turnoverPct, topPercentAmongCandidates: Math.max(1, 100 - p.pct.turnover) },
-    priceTrend: { changePercent: c.trend.changePercent ?? 0, validCells: c.trend.validCells, sampleNote: c.trend.sampleNote },
+    priceTrend: { changePercent: c.trend.changePercent, validCells: c.trend.validCells, sampleNote: c.trend.sampleNote },
     weaknesses,
   };
 }
@@ -273,7 +348,7 @@ function fundingOverviews(answers: PremiumAnswers, group: Candidate[]): FundingO
     const code = sample?.c.regionCode ?? (regulated ? "seoul-nowon" : "gyeonggi-other");
     const atMax = computeFundingAtPrice(answers.desiredPriceMaxWon, answers, code);
     out.push({
-      regionLabel: regulated ? `규제지역 (예: ${getRegion(code).name})` : "비규제 경기",
+      regionLabel: regulated ? `규제지역 (예: ${getRegion(code).name})` : "비규제지역 (경기 일부·인천)",
       regulated,
       atMaxPrice: atMax,
       explanation: explainMortgageLimit(atMax, answers, code),
