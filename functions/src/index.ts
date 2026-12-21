@@ -12,8 +12,9 @@ import { runKaptBatch } from "./kaptBatch";
 import { KakaoApiError, fetchTransitRoute, summarizeTransit } from "./lib/transit/kakao";
 import { adminPageHtml } from "./adminPage";
 import { mailSecrets, sendAlertMail } from "./mailer";
-import { storagePaidLog } from "./paidLog";
-import { PAYMENT_READY, RC_ANDROID_PUBLIC_KEY, currentLedger, paymentSecrets } from "./payment";
+import { googleSub, linkedCustomer, unlinkCustomer } from "./account";
+import { deleteOldPaidLogs, storagePaidLog } from "./paidLog";
+import { GOOGLE_WEB_CLIENT_ID, PAYMENT_READY, RC_ANDROID_PUBLIC_KEY, currentLedger, paymentSecrets } from "./payment";
 import { PaymentError, paidKey, runPaid } from "./paymentRules";
 import { loadAdminSummary, track } from "./stats";
 import { searchSubwayStations } from "./lib/transit/kakaoLocal";
@@ -91,6 +92,7 @@ export const dailyComplexIndex = onSchedule(
   async () => {
     const result = await indexJob();
     console.log("[dailyComplexIndex]", JSON.stringify(result));
+    await deleteOldPaidLogs().catch((e) => console.warn("[paidLog] 정리 실패", String(e).slice(0, 100)));
   }
 );
 
@@ -126,7 +128,7 @@ function parseAnswers(data: unknown): { answers: PremiumAnswers; workplace: Work
 
 const PAYMENT_MESSAGES: Record<PaymentError["code"], [FunctionsErrorCode, string]> = {
   "no-credit": ["failed-precondition", "남은 이용권이 없어요."],
-  "reopen-limit": ["resource-exhausted", "같은 리포트를 다시 볼 수 있는 횟수를 모두 썼어요."],
+  "reopen-limit": ["resource-exhausted", "이 리포트는 이미 다시 보기를 썼어요. 새로 만들려면 이용권이 필요해요."],
   unavailable: ["unavailable", "이용권을 확인하지 못했어요. 잠시 후 다시 시도해 주세요. 다시 시도해도 두 번 차감되지 않아요."],
 };
 
@@ -139,16 +141,19 @@ export const diagnosePlus = onCall(
   { secrets: [kakaoRestApiKey, ...mailSecrets, ...paymentSecrets], timeoutSeconds: 120, memory: "1GiB", maxInstances: 5 },
   async (request) => {
     const { answers, workplace, commuteLimitMinutes } = parseAnswers(request.data);
-    const make = () => track("report", async (c) => {
+    const make = (picks: string[] | null) => track("report", async (c) => {
     const index = await loadComplexIndex();
     const key = kakaoRestApiKey.value();
     let kakaoErrors = 0;
+    let shownIds: string[] = [];
     const report = await runPremiumPipeline(
       index.complexes,
       {
         answers,
         workplace,
         commuteLimitMinutes,
+        only: picks ?? undefined,
+        onPicked: (ids) => (shownIds = ids),
         getCommute: async (from, to) => {
           if (kakaoErrors >= 3) return { minutes: null, transfers: null };
           try {
@@ -168,9 +173,9 @@ export const diagnosePlus = onCall(
       throw new HttpsError("unavailable", "통근시간 조회가 원활하지 않아 리포트를 만들지 못했어요. 잠시 후 다시 시도해 주세요.");
     }
     c.shown = report.complexes.length;
-    return report;
+    return { report, picks: shownIds };
     });
-    if (!PAYMENT_READY) return { report: await make(), charged: false };
+    if (!PAYMENT_READY) return { report: (await make(null)).report, charged: false };
 
     const { customerId, requestId, answers: raw } = request.data as { customerId?: unknown; requestId?: unknown; answers: unknown };
     if (typeof customerId !== "string" || customerId.length < 20 || customerId.length > 100 || typeof requestId !== "string" || !/^[\w-]{20,64}$/.test(requestId)) {
@@ -183,9 +188,9 @@ export const diagnosePlus = onCall(
         ledger: currentLedger(),
         log: storagePaidLog,
         make,
-        isEmpty: (r) => r.complexes.length === 0,
+        picksOf: (r) => r.picks,
       });
-      return { report: result, charged };
+      return { report: result.report, charged };
     } catch (e) {
       if (e instanceof PaymentError) throw new HttpsError(...PAYMENT_MESSAGES[e.code]);
       throw e;
@@ -202,8 +207,27 @@ export const previewPlus = onCall({ timeoutSeconds: 30, memory: "1GiB", maxInsta
     candidates: await countCandidates(index.complexes, { answers, workplace, commuteLimitMinutes }),
     // 동시에 만드는 사람이 있어도 모자라지 않게 2건치 여유
     canMakeToday: kakaoLeft >= MAX_COMMUTE_CALLS * 2,
-    payment: PAYMENT_READY ? { androidKey: RC_ANDROID_PUBLIC_KEY } : null,
+    payment: PAYMENT_READY ? { androidKey: RC_ANDROID_PUBLIC_KEY, googleClientId: GOOGLE_WEB_CLIENT_ID || null } : null,
   };
+});
+
+const requireGoogle = async (data: unknown): Promise<string> => {
+  const sub = await googleSub((data as { idToken?: unknown } | null)?.idToken, GOOGLE_WEB_CLIENT_ID);
+  if (!sub) throw new HttpsError("unauthenticated", "구글 로그인을 확인하지 못했어요. 다시 시도해 주세요.");
+  return sub;
+};
+
+/** 구글 계정에 묶인 이용권 번호를 돌려준다(처음이면 만든다). 앱이 이 번호로 RevenueCat에 로그인한다 */
+export const linkAccount = onCall({ timeoutSeconds: 20, memory: "256MiB", maxInstances: 5 }, async (request) => ({
+  customerId: await linkedCustomer(await requireGoogle(request.data)),
+}));
+
+/** 구글 계정 연결 기록 삭제(이용자 요청) */
+export const unlinkAccount = onCall({ timeoutSeconds: 20, memory: "256MiB", maxInstances: 5 }, async (request) => {
+  const sub = await requireGoogle(request.data);
+  if (!(await unlinkCustomer(sub, (request.data as { customerId?: unknown }).customerId)))
+    throw new HttpsError("failed-precondition", "이용권을 연결한 구글 계정이 아니에요. 연결할 때 쓴 계정을 골라 주세요.");
+  return { ok: true };
 });
 
 /** 직장 "가장 가까운 역" 검색(카카오 로컬, 지하철역만). 결과는 저장하지 않고 그대로 돌려준다. */

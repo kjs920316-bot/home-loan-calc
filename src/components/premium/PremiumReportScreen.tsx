@@ -87,8 +87,8 @@ export default function PremiumReportScreen({ report, saved, onSaved, ref }: {
       ) : (
         <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
           <p className="text-sm break-keep text-amber-900">
-            <strong className="block text-base">24시간 안에 저장을 완료해주세요.</strong>
-            24시간 이후에는 조회가 어렵습니다.
+            <strong className="block text-base">지금 저장해주세요.</strong>
+            저장하지 않으면 다시 볼 수 없어요.
           </p>
           {saveButton}
           {status}

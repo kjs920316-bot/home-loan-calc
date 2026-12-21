@@ -23,7 +23,7 @@ const a = summarize(
   now
 );
 check("오늘 것만 한도에 셈", a.quotas[0].used === 31 && a.quotas[0].remaining === 969 && a.quotas[1].used === 996);
-check("남은 리포트 수", a.reportsLeft === 48);
+check("남은 리포트 수", a.reportsLeft === 32);
 check("평균 소요·결과 적음", a.todayStats.avgSeconds === 5 && a.todayStats.fewResults === 1);
 check("기록 전 날은 0이 아니라 null", a.daily.length === 14 && a.daily[0].kakao === null && a.daily[12].kakao === 500 && a.daily[13].reports === 2);
 check("문제 없으면 알림 없음", a.alerts.length === 0);

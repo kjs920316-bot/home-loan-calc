@@ -46,7 +46,7 @@ export interface PremiumPreview {
   candidates: { affordable: number; needsExtra: number };
   canMakeToday: boolean;
   /** null이면 결제가 꺼져 있음(무료 테스트) */
-  payment: { androidKey: string } | null;
+  payment: { androidKey: string; /** null이면 5·10회권을 팔지 않음 */ googleClientId: string | null } | null;
 }
 
 export const previewPremium = (answers: PremiumAnswers) => callFunction<PremiumPreview>("previewPlus", { answers });
@@ -54,3 +54,6 @@ export const previewPremium = (answers: PremiumAnswers) => callFunction<PremiumP
 /** paid는 결제가 켜져 있을 때만. 같은 requestId·조건이면 두 번 차감되지 않는다 */
 export const requestPremiumReport = (answers: PremiumAnswers, paid?: { customerId: string; requestId: string }) =>
   callFunction<{ report: PremiumReport; charged: boolean }>("diagnosePlus", { answers, ...paid });
+
+export const linkGoogle = (idToken: string) => callFunction<{ customerId: string }>("linkAccount", { idToken });
+export const unlinkGoogle = (idToken: string, customerId: string) => callFunction<{ ok: true }>("unlinkAccount", { idToken, customerId });

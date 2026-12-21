@@ -178,6 +178,19 @@ const index: ComplexIndexEntry[] = [
   const dsr = computeFundingAtPrice(700_000_000, { ...mi, annualGrossIncomeWon: 30_000_000, firstTimeBuyer: true }, "seoul-nowon");
   check("소득 한도에 걸리면 보험과 무관", dsr.bindingFactor === "dsr" && dsr.withoutInsurance === null, dsr.bindingFactor);
 
+  // 다시 보기: 처음 고른 단지만 조회하고, 시간이 한도를 조금 넘어도 같은 단지를 보여준다
+  {
+    const many = Array.from({ length: 60 }, (_, i) => cx({ aptSeq: `R${i}`, umdNm: `가${i}동`, deals12m: 20 + i }));
+    const wp = { lat: many[0].lat!, lng: many[0].lng!, label: "역" };
+    let calls = 0;
+    let ids: string[] = [];
+    const go = (minutes: number, only?: string[]) => ((calls = 0), runPremiumPipeline(many, { answers, workplace: wp, commuteLimitMinutes: 60, only, onPicked: (x) => (ids = x), getCommute: async () => (calls++, { minutes, transfers: 0 }) }));
+    const one = await go(59);
+    const [c1, picks] = [calls, ids];
+    const two = await go(61, picks);
+    check("다시 보기는 고른 곳만 조회하고 같은 단지", c1 >= 20 && calls === picks.length && picks.length === one.complexes.length && picks.length > 0 && two.complexes.map((c) => c.name).join() === one.complexes.map((c) => c.name).join(), `${c1}→${calls}, ${one.complexes.length}곳`);
+  }
+
   // 내 리포트 기록
   const H = 3600_000;
   const rec = (id: string, hoursAgo: number, done = true): ReportRecord => ({ requestId: id, answers, at: 1e12 - hoursAgo * H, done, saved: false, title: "학군", detail: "" });

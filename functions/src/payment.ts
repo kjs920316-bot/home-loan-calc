@@ -15,6 +15,11 @@ export const PAYMENT_READY: boolean = false;
 const RC_PROJECT_ID = "";
 /** 앱에 들어가는 공개 SDK 키(goog_...). 비밀값 아님 */
 export const RC_ANDROID_PUBLIC_KEY = "";
+/**
+ * 구글 로그인용 "웹" 클라이언트 ID(...apps.googleusercontent.com). 비밀값 아님.
+ * 비어 있으면 앱에 5·10회권과 구글 연결이 나오지 않고 1회권만 판다.
+ */
+export const GOOGLE_WEB_CLIENT_ID: string = "";
 
 const rcSecret = PAYMENT_READY ? defineSecret("REVENUECAT_SECRET_KEY") : null;
 export const paymentSecrets = rcSecret ? [rcSecret] : [];

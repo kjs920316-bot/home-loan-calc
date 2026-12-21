@@ -64,6 +64,10 @@ export interface PipelineInput {
   /** 실서비스는 카카오 호출, 테스트는 가짜 함수 */
   getCommute: (from: { lat: number; lng: number }, to: Workplace) => Promise<CommuteResult>;
   now?: Date;
+  /** 다시 보기: 처음 고른 단지 번호(aptSeq). 있으면 이 단지만 조회·표시한다 */
+  only?: string[];
+  /** 리포트에 실은 단지 번호를 알려준다 */
+  onPicked?: (aptSeqs: string[]) => void;
 }
 
 interface Candidate {
@@ -181,6 +185,7 @@ export async function countCandidates(index: ComplexIndexEntry[], input: Omit<Pi
 export async function runPremiumPipeline(index: ComplexIndexEntry[], input: PipelineInput): Promise<PremiumReport> {
   const { answers, workplace, commuteLimitMinutes } = input;
   const now = input.now ?? new Date();
+  const only = input.only?.length ? new Set(input.only) : null;
   // 자료의 면적은 반올림한 값이라 흔히 "84㎡"로 부르는 84.9㎡가 85로 들어 있다 → 위쪽 1㎡까지 포함
   const range: [number, number] = [answers.areaMinM2, answers.areaMaxM2 + 1];
   const price = searchPriceRange(answers.desiredPriceMinWon, answers.desiredPriceMaxWon);
@@ -311,22 +316,34 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       const n0 = Math.min(left[0], Math.max(total / 2, total - left[1]));
       return [n0, Math.min(left[1], total - n0)];
     };
-    await lookUp(share(nearPools.map((p) => p.length), FIRST_COMMUTE_CALLS));
+    const counts = nearPools.map((p) => p.length);
+    if (only) {
+      // 다시 보기: 처음 고른 단지만 조회한다. 시간이 몇 분 달라져도 같은 단지를 보여준다
+      const again = near.filter((p) => only.has(p.c.aptSeq));
+      await Promise.all(
+        again.map(async (p) => {
+          p.commute = await input.getCommute({ lat: p.c.lat!, lng: p.c.lng! }, workplace);
+        })
+      );
+      return build(split(again), counts);
+    }
+    await lookUp(share(counts, FIRST_COMMUTE_CALLS));
     // 직선거리 어림으로 놓친 단지(급행 등)가 있을 수 있어, 자리가 남은 묶음만 한 번 더 조회한다
     const short = pickShown(split(passed)).map((shown, i) =>
       shown.length < GROUP_SIZE ? nearPools[i].filter((p) => !looked.has(p)).length : 0
     );
     if (short[0] + short[1] > 0) await lookUp(share(short, EXTRA_COMMUTE_CALLS));
     countPref(passed, `조회한 단지 중 통근 ${commuteLimitMinutes}분 안에 드는 곳이 없어요`);
-    return build(split(passed), nearPools.map((p) => p.length));
+    return build(split(passed), counts);
   }
   for (const p of big) p.score = scoreOf(tags, p.pct);
   const pools = split(big);
-  return build(pools, [pools[0].length, pools[1].length]);
+  return build(only ? split(big.filter((p) => only.has(p.c.aptSeq))) : pools, [pools[0].length, pools[1].length]);
 
   function build(groups: Candidate[][], candidateCounts: number[]): PremiumReport {
     // 5. 묶음마다 상위 GROUP_SIZE곳, 묶음 안에서는 순위 대신 가격순
     const group = pickShown(groups).flatMap((g) => g.sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.priceWon - b.priceWon));
+    input.onPicked?.(group.map((p) => p.c.aptSeq));
     return {
     generatedAt: now.toISOString(),
     inputSummary: inputSummary(answers, workplace),

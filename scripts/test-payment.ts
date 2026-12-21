@@ -1,5 +1,5 @@
 /** 실행: npx tsx scripts/test-payment.ts — 이용권 차감 규칙(네트워크 없음) */
-import { type Ledger, type PaidLog, PaymentError, REOPEN_MAX, paidKey, revenueCatLedger, runPaid } from "../functions/src/paymentRules";
+import { type Ledger, type PaidLog, PaymentError, paidKey, revenueCatLedger, runPaid } from "../functions/src/paymentRules";
 
 let fail = 0;
 const check = (name: string, ok: boolean) => {
@@ -11,8 +11,8 @@ const code = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanc
 /** RevenueCat처럼 같은 key는 한 번만 빼는 가짜 장부 */
 function fake(balance: number, o: { spendLost?: number } = {}) {
   const used = new Set<string>();
-  const made = new Map<string, number>();
-  const st = { balance, makes: 0 };
+  const made = new Map<string, string[][]>();
+  const st = { balance, makes: 0, picks: [] as (string[] | null)[] };
   const ledger: Ledger = {
     balance: async () => st.balance,
     spend: async (_c, key) => {
@@ -24,10 +24,11 @@ function fake(balance: number, o: { spendLost?: number } = {}) {
       if (o.spendLost && o.spendLost-- > 0) throw new PaymentError("unavailable");
     },
   };
-  const log: PaidLog = { count: async (k) => made.get(k) ?? 0, add: async (k) => void made.set(k, (made.get(k) ?? 0) + 1) };
+  const log: PaidLog = { get: async (k) => ({ count: made.get(k)?.length ?? 0, picks: made.get(k)?.[0] ?? [] }), add: async (k, p) => void made.set(k, [...(made.get(k) ?? []), p]) };
   const run = (key: string, result: number | Error = 3) =>
-    runPaid({ customerId: "c", key, ledger, log, isEmpty: (r: number) => r === 0, make: async () => {
+    runPaid({ customerId: "c", key, ledger, log, picksOf: (r: number) => Array.from({ length: r }, (_, i) => `${key}${i}`), make: async (picks) => {
       st.makes++;
+      st.picks.push(picks);
       if (result instanceof Error) throw result;
       return result;
     } });
@@ -42,8 +43,8 @@ async function main() {
   check("같은 요청은 다시 차감 안 함", !(await f.run("a")).charged && f.st.balance === 1);
   check("다른 요청은 차감", (await f.run("b")).charged && f.st.balance === 0);
   check("잔액 0이어도 다시 보기 됨", !(await f.run("b")).charged);
-  for (let i = 0; i < REOPEN_MAX - 1; i++) await f.run("a");
-  check("다시 보기 횟수 제한", (await code(f.run("a"))) === "reopen-limit");
+  check("다시 볼 때는 처음 고른 단지만 조회", f.st.picks[0] === null && f.st.picks[1]?.join() === "a0,a1,a2");
+  check("다시 보기는 1번뿐", (await code(f.run("a"))) === "reopen-limit");
   f = fake(1);
   check("생성 실패면 차감 안 함", (await code(f.run("a", new Error("x")))) === "other:x" && f.st.balance === 1);
   check("0곳이면 차감 안 함", !(await f.run("a", 0)).charged && f.st.balance === 1);

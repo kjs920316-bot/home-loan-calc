@@ -2,8 +2,9 @@ import type { PremiumAnswers } from "./types";
 
 /**
  * 만든 리포트의 기록을 이 기기에만 남긴다. 통신이 끊겨도 같은 requestId로 다시 부르면 이중 차감되지 않고,
- * 만든 뒤 24시간 동안은 차감 없이 다시 볼 수 있다. 리포트 자체는 저장하지 않고 그때 다시 만든다(카카오 통근시간 저장 금지).
- * 24시간이 지나면 소득·현금이 든 answers를 지우고, 목록에 보여줄 날짜와 조건만 남긴다.
+ * 저장하지도, 나가기를 누르지도 않았는데 끊긴 리포트는 차감 없이 1번 다시 볼 수 있다. 리포트 자체는 저장하지 않고 그때 다시 만든다(카카오 통근시간 저장 금지).
+ * 저장했거나 나갔거나 다시 봤거나 24시간이 지나면 소득·현금이 든 answers를 지우고, 목록에 보여줄 날짜와 조건만 남긴다.
+ * 24시간은 내부 기준이라 화면에 안내하지 않는다(사용자 결정 2026-12-21).
  */
 const KEY = "premium_reports";
 const OLD_KEY = "premium_last_request";
@@ -12,7 +13,7 @@ const KEEP = 20;
 
 export interface ReportRecord {
   requestId: string;
-  /** null이면 조회 기간이 끝남 */
+  /** null이면 더 볼 수 없음 */
   answers: PremiumAnswers | null;
   at: number;
   /** 리포트를 받았는지. false면 요청만 보낸 상태 */
@@ -62,11 +63,9 @@ export const removeRecord = (requestId: string) => write(readRecords().filter((r
 const update = (requestId: string, patch: Partial<ReportRecord>) =>
   write(readRecords().map((r) => (r.requestId === requestId ? { ...r, ...patch } : r)));
 
-export const markSaved = (requestId: string) => update(requestId, { saved: true });
-
-export function hoursLeft(r: ReportRecord, now = Date.now()): number {
-  return Math.max(1, Math.ceil(HOURS - (now - r.at) / 3600_000));
-}
+export const markSaved = (requestId: string) => update(requestId, { saved: true, answers: null });
+/** 저장하지 않고 나갔거나 다시 보기를 썼음 */
+export const closeRecord = (requestId: string) => update(requestId, { answers: null });
 
 /** 같은 조건으로 이미 보낸 요청 */
 export function sameRequest(answers: PremiumAnswers): ReportRecord | null {
@@ -109,5 +108,27 @@ export function rememberedBalance(): number {
     return Number(localStorage.getItem(BALANCE_KEY)) || 0;
   } catch {
     return 0;
+  }
+}
+
+/** 이용권을 묶어 둔 구글 연결. customerId는 열쇠 역할을 하므로 화면이나 로그에 내보내지 않는다 */
+const ACCOUNT_KEY = "premium_account";
+export interface LinkedAccount {
+  customerId: string;
+  googleClientId: string;
+}
+export function linkedAccount(): LinkedAccount | null {
+  try {
+    return JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? "null") as LinkedAccount | null;
+  } catch {
+    return null;
+  }
+}
+export function rememberAccount(a: LinkedAccount | null) {
+  try {
+    if (a) localStorage.setItem(ACCOUNT_KEY, JSON.stringify(a));
+    else localStorage.removeItem(ACCOUNT_KEY);
+  } catch {
+    // 못 남기면 다음에 다시 로그인하면 된다
   }
 }

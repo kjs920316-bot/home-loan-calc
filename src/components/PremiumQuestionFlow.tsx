@@ -36,7 +36,7 @@ import PremiumCheckout from "./premium/PremiumCheckout";
 import PremiumReportScreen, { type ReportScreenHandle } from "./premium/PremiumReportScreen";
 import { suggestPriceRange, type SuggestedPriceRange } from "@/lib/premium/funding";
 import { annualGrossFromMonthlyNet } from "@/lib/premium/netIncome";
-import { markSaved, readRecords } from "@/lib/premium/lastRequest";
+import { closeRecord, markSaved, readRecords } from "@/lib/premium/lastRequest";
 import type { PremiumReport } from "@/lib/premium/reportTypes";
 
 type StepKind = "priority" | "workplace" | "area" | "intent" | "housing" | "cash" | "income" | "price" | "structure" | "age";
@@ -64,12 +64,12 @@ export default function PremiumQuestionFlow() {
   const [answers, setAnswers] = useState<PremiumAnswers>(DEFAULT_PREMIUM_ANSWERS);
   const router = useRouter();
   /** 만든 리포트. 조건을 다시 보러 가도 지우지 않는다 */
-  const [made, setMade] = useState<{ report: PremiumReport; requestId: string; saved: boolean } | null>(null);
+  const [made, setMade] = useState<{ report: PremiumReport; requestId: string; saved: boolean; answers: PremiumAnswers } | null>(null);
   const [showReport, setShowReport] = useState(false);
   /** 저장하지 않고 나가려는 주소. 확인창이 떠 있는 동안만 값이 있다 */
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
   const screen = useRef<ReportScreenHandle>(null);
-  /** 24시간 안에 만든 리포트(차감 없이 다시 볼 수 있음) */
+  /** 저장하기 전에 끊긴 리포트(차감 없이 1번 다시 볼 수 있음) */
   const [reopenable, setReopenable] = useState<PremiumAnswers | null>(null);
   /** 월 실수령액 입력칸(본인, 배우자). 세전으로 바꾼 값만 answers에 들어간다 */
   const [netMonthly, setNetMonthly] = useState<[number, number]>([0, 0]);
@@ -135,7 +135,7 @@ export default function PremiumQuestionFlow() {
   const leaveDialog = leavingTo !== null && (
     <ConfirmDialog
       title="저장 완료하셨나요?"
-      body="리포트 내용은 24시간 안에 저장하지 않으면 다시 볼 수 없어요."
+      body="리포트 내용은 저장하지 않으면 다시 볼 수 없어요."
       primary="저장하기"
       secondary="네, 나갈게요"
       onPrimary={() => {
@@ -146,7 +146,10 @@ export default function PremiumQuestionFlow() {
         });
         screen.current?.save();
       }}
-      onSecondary={() => router.push(leavingTo)}
+      onSecondary={() => {
+        if (made) closeRecord(made.requestId);
+        router.push(leavingTo);
+      }}
       onClose={() => setLeavingTo(null)}
     />
   );
@@ -195,15 +198,18 @@ export default function PremiumQuestionFlow() {
             앞서 만든 리포트로 돌아가기
           </button>
         )}
+        {/* 같은 조건의 리포트가 이미 열려 있으면 다시 만들 필요가 없다 */}
+        {(made === null || JSON.stringify(made.answers) !== JSON.stringify(answers)) && (
         <PremiumCheckout
           answers={answers}
           hasOpenReport={made !== null}
           onReport={(report, record) => {
-            setMade({ report, requestId: record.requestId, saved: record.saved });
+            setMade({ report, requestId: record.requestId, saved: record.saved, answers });
             setShowReport(true);
             window.scrollTo(0, 0);
           }}
         />
+        )}
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="text-sm font-medium text-slate-500">입력 요약</h3>
@@ -282,8 +288,8 @@ export default function PremiumQuestionFlow() {
               }}
               className="w-full rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-left text-sm text-blue-900"
             >
-              <strong>최근에 만든 리포트 다시 보기</strong>
-              <span className="block text-xs">만든 지 24시간 안이면 이용권이 차감되지 않아요.</span>
+              <strong>저장하지 못한 리포트 다시 보기</strong>
+              <span className="block text-xs">이용권 차감 없이 1번만 다시 볼 수 있어요.</span>
             </button>
           )}
           <div className="space-y-2">

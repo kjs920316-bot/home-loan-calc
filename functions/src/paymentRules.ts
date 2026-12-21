@@ -4,9 +4,9 @@ import { createHash } from "node:crypto";
 
 const CURRENCY = "REPORT";
 
-/** 산 리포트를 같은 조건으로 추가 차감 없이 다시 만들 수 있는 시간·횟수(통신이 끊겨 못 받은 경우 포함) */
+/** 오류로 리포트를 못 본 사람이 차감 없이 다시 볼 수 있는 시간·횟수. 이용자에게는 시간을 안내하지 않는다(사용자 결정 2026-12-21) */
 export const REOPEN_HOURS = 24;
-export const REOPEN_MAX = 5;
+export const REOPEN_MAX = 1;
 
 export type PaymentErrorCode = "no-credit" | "reopen-limit" | "unavailable";
 export class PaymentError extends Error {
@@ -60,9 +60,9 @@ export function revenueCatLedger(secret: string, projectId: string, doFetch: typ
 
 /** 이미 차감한 리포트 기록. 이름은 해시뿐이고 이용자 입력값은 들어가지 않는다 */
 export interface PaidLog {
-  /** REOPEN_HOURS 안에 이 key로 만든 횟수(처음 포함) */
-  count(key: string): Promise<number>;
-  add(key: string): Promise<void>;
+  /** REOPEN_HOURS 안에 이 key로 만든 횟수(처음 포함)와 처음 고른 단지 번호 */
+  get(key: string): Promise<{ count: number; picks: string[] }>;
+  add(key: string, picks: string[]): Promise<void>;
 }
 
 export const paidKey = (customerId: string, requestId: string, answers: unknown) =>
@@ -77,20 +77,23 @@ export async function runPaid<R>(o: {
   key: string;
   ledger: Ledger;
   log: PaidLog;
-  make: () => Promise<R>;
-  isEmpty: (r: R) => boolean;
+  /** picks가 있으면(다시 보기) 그 단지만 조회해서 만든다 */
+  make: (picks: string[] | null) => Promise<R>;
+  /** 리포트에 실은 단지 번호. 비어 있으면 0곳 */
+  picksOf: (r: R) => string[];
 }): Promise<{ result: R; charged: boolean }> {
-  const made = await o.log.count(o.key);
-  if (made > 0) {
-    if (made > REOPEN_MAX) throw new PaymentError("reopen-limit");
-    const result = await o.make();
-    await o.log.add(o.key).catch(() => {});
+  const made = await o.log.get(o.key);
+  if (made.count > 0) {
+    if (made.count > REOPEN_MAX) throw new PaymentError("reopen-limit");
+    const result = await o.make(made.picks.length > 0 ? made.picks : null);
+    await o.log.add(o.key, []).catch(() => {});
     return { result, charged: false };
   }
   if ((await o.ledger.balance(o.customerId)) < 1) throw new PaymentError("no-credit");
-  const result = await o.make();
-  if (o.isEmpty(result)) return { result, charged: false };
+  const result = await o.make(null);
+  const picks = o.picksOf(result);
+  if (picks.length === 0) return { result, charged: false };
   await o.ledger.spend(o.customerId, o.key);
-  await o.log.add(o.key).catch((e) => console.warn("[payment] 기록 실패", String(e).slice(0, 100)));
+  await o.log.add(o.key, picks).catch((e) => console.warn("[payment] 기록 실패", String(e).slice(0, 100)));
   return { result, charged: true };
 }

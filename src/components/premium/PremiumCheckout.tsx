@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { PurchasesStoreProduct } from "@revenuecat/purchases-capacitor";
 import { logAnalyticsEvent } from "@/lib/analytics";
 import { CallError, previewPremium, requestPremiumReport, type PremiumPreview } from "@/lib/premium/api";
-import { beginRequest, endRequest, finishRequest, rememberBalance, sameRequest, type ReportRecord } from "@/lib/premium/lastRequest";
-import { PRODUCT_CREDITS, buy, canPurchaseHere, creditBalance, customerId, initPurchases, loadProducts } from "@/lib/premium/purchase";
+import { beginRequest, closeRecord, endRequest, finishRequest, linkedAccount, rememberBalance, sameRequest, type ReportRecord } from "@/lib/premium/lastRequest";
+import { PRODUCT_CREDITS, buy, canPurchaseHere, creditBalance, customerId, initPurchases, isPack, linkWithGoogle, loadProducts, packDeal } from "@/lib/premium/purchase";
 import type { PremiumReport } from "@/lib/premium/reportTypes";
 import { SAMPLE_REPORT } from "@/lib/premium/sampleReport";
 import { PRIORITY_TAGS, areaRangeLabel, type PremiumAnswers } from "@/lib/premium/types";
@@ -36,6 +36,8 @@ interface Shop {
   products: PurchasesStoreProduct[];
   /** 추가 차감 없이 받을 수 있는 같은 조건의 리포트가 있음 */
   resumable: boolean;
+  /** 구글 계정에 연결됨 */
+  linked: boolean;
 }
 
 /** 무료 후보 개수 → (이용권 확인·구매) → 리포트 만들기. 결제가 꺼져 있으면 지금처럼 무료 테스트로 동작한다. */
@@ -48,7 +50,7 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
   const [preview, setPreview] = useState<PremiumPreview | null>(null);
   const [shop, setShop] = useState<Shop | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"buy" | "report" | null>(null);
+  const [busy, setBusy] = useState<"buy" | "report" | "link" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [showSample, setShowSample] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -63,7 +65,14 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
       await initPurchases(p.payment.androidKey);
       const [balance, products] = await Promise.all([creditBalance(), loadProducts()]);
       rememberBalance(balance);
-      if (alive) setShop({ balance, products, resumable: canResume(answers, balance) });
+      if (alive) {
+        setShop({
+          balance,
+          products: products.filter((x) => !isPack(x) || p.payment!.googleClientId !== null),
+          resumable: canResume(answers, balance),
+          linked: linkedAccount() !== null,
+        });
+      }
     })().catch((e) => alive && setLoadError(messageOf(e, "후보를 확인하지 못했어요.")));
     return () => {
       alive = false;
@@ -87,11 +96,16 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
     setMessage(null);
     try {
       const req = beginRequest(answers, recordLabel(answers));
+      const again = req.done;
       const paid = preview?.payment ? { customerId: await customerId(), requestId: req.requestId } : undefined;
       const { report, charged } = await requestPremiumReport(answers, paid);
       logAnalyticsEvent("premium_report_generated", { priority_tags: answers.priorityTags.join(","), charged: charged ? 1 : 0 });
       if (charged) rememberBalance(Math.max(0, (shop?.balance ?? 1) - 1));
-      if (report.complexes.length > 0) finishRequest(req);
+      if (report.complexes.length > 0) {
+        finishRequest(req);
+        // 다시 보기는 1번뿐 → 받았으면 끝. 결제가 켜져 있으면 서버가 차감하지 않은 것이 곧 다시 보기다
+        if (preview?.payment ? !charged : again) closeRecord(req.requestId);
+      }
       onReport(report, req);
     } catch (e) {
       setMessage(messageOf(e, "리포트 생성에 실패했어요."));
@@ -103,10 +117,40 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
     }
   };
 
+  /** 다른 휴대폰에서 산 이용권 불러오기 */
+  const restore = async () => {
+    const clientId = preview?.payment?.googleClientId;
+    if (!clientId) return;
+    setBusy("link");
+    setMessage(null);
+    try {
+      if (!(await linkWithGoogle(clientId))) return;
+      const balance = await creditBalance();
+      rememberBalance(balance);
+      setShop((s) => s && { ...s, balance, linked: true });
+      if (balance === 0) setMessage("이 구글 계정에는 남은 이용권이 없어요.");
+    } catch (e) {
+      setMessage(messageOf(e, "이용권을 불러오지 못했어요."));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const purchase = async (product: PurchasesStoreProduct) => {
     setBusy("buy");
     setMessage(null);
     try {
+      if (isPack(product) && !shop?.linked) {
+        const clientId = preview?.payment?.googleClientId;
+        if (!clientId || !(await linkWithGoogle(clientId))) return;
+        const balance = await creditBalance();
+        rememberBalance(balance);
+        setShop((s) => s && { ...s, balance, linked: true });
+        if (balance > 0) {
+          setMessage(`이 구글 계정에 이용권 ${balance}회가 남아 있어서 결제하지 않았어요.`);
+          return;
+        }
+      }
       const result = await buy(product);
       logAnalyticsEvent("premium_purchase", { product: product.identifier, result });
       if (result === "credited") {
@@ -186,7 +230,7 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
     action = (
       <>
         {makeButton("만든 리포트 다시 보기 (차감 없음)")}
-        <p className="mt-2 text-xs text-slate-500">같은 조건으로 이미 만든 리포트예요. 통근시간은 지금 다시 조회해요.</p>
+        <p className="mt-2 text-xs text-slate-500">저장하기 전에 끊긴 리포트예요. 1번만 다시 볼 수 있으니 이번에는 꼭 저장해 주세요.</p>
       </>
     );
   } else if (shop.balance > 0) {
@@ -194,7 +238,7 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
       <>
         {makeButton("이용권 1회로 리포트 만들기")}
         <p className="mt-2 text-xs text-slate-500">
-          남은 이용권 {shop.balance}회{hasOpenReport && " · 조건을 바꿔 새로 만들면 이용권 1회를 더 써요."}
+          남은 이용권 {shop.balance}회{hasOpenReport && " · 새로 만들면 이용권 1회를 더 써요."}
         </p>
       </>
     );
@@ -203,12 +247,38 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
       <>
         {shop.products.length === 0 && <p className="mt-4 text-sm text-slate-600">지금은 구매할 수 있는 이용권이 없어요.</p>}
         <div className="mt-4 space-y-2">
-          {shop.products.map((p) => (
-            <button key={p.identifier} type="button" onClick={() => purchase(p)} disabled={busy !== null || !preview.canMakeToday} className={PRIMARY}>
-              {busy ? (busy === "buy" ? "결제 확인 중…" : "분석 중… (최대 수십 초)") : `${p.priceString}에 리포트 ${PRODUCT_CREDITS[p.identifier]}회 만들기`}
-            </button>
-          ))}
+          {shop.products.map((p) => {
+            const deal = packDeal(p, shop.products);
+            return (
+              <button
+                key={p.identifier}
+                type="button"
+                onClick={() => purchase(p)}
+                disabled={busy !== null || !preview.canMakeToday}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-blue-600 bg-white px-4 py-3 text-left disabled:border-slate-300 disabled:opacity-60"
+              >
+                <span>
+                  <span className="block text-sm font-semibold text-[#10182c]">{PRODUCT_CREDITS[p.identifier]}회권</span>
+                  {deal && (
+                    <span className="block text-xs text-slate-500">
+                      1회당 {deal.each.toLocaleString("ko-KR")}원{deal.off > 0 && ` · ${deal.off}% 할인`}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 text-sm font-semibold text-blue-700">{p.priceString}</span>
+              </button>
+            );
+          })}
         </div>
+        <p className="mt-2 text-xs break-keep text-slate-500">
+          {busy === "buy" ? "결제 확인 중…" : busy === "report" ? "분석 중… (최대 수십 초)" : "결제하면 이용권 1회를 써서 바로 리포트를 만들어요."}
+          {busy === null && shop.products.some(isPack) && !shop.linked && " 5·10회권은 앱을 지워도 남도록 구글 로그인을 먼저 해요."}
+        </p>
+        {preview.payment.googleClientId && !shop.linked && (
+          <button type="button" onClick={restore} disabled={busy !== null} className="mt-3 block text-xs text-slate-500 underline">
+            {busy === "link" ? "불러오는 중…" : "전에 산 5·10회권 불러오기 (구글 로그인)"}
+          </button>
+        )}
         <button type="button" onClick={retryLoad} disabled={busy !== null} className="mt-3 text-xs text-slate-500 underline">
           이용권 다시 확인
         </button>
@@ -242,11 +312,16 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
           <ul className="mt-4 list-disc space-y-1 border-t border-slate-100 pt-3 pl-4 text-xs text-slate-500">
             <li>
               리포트는 만드는 즉시 제공되는 디지털 콘텐츠라, <strong>만든 뒤에는 단순 변심으로 환불할 수 없어요.</strong> 아래 예시를 먼저 확인해
-              주세요. 쓰지 않은 이용권은 산 날부터 7일 안에 환불돼요.
+              주세요. 산 날부터 7일 안이면 쓰지 않은 횟수만큼 환불돼요(구매 금액 ÷ 횟수 × 남은 횟수).
             </li>
+            <li>이용권에는 사용 기한이 없어요.</li>
             <li>만들지 못했거나 보여드릴 단지가 0곳이면 이용권이 차감되지 않아요.</li>
-            <li>만든 뒤 24시간 동안은 같은 조건으로 차감 없이 다시 볼 수 있어요(최대 5번). 24시간 안에 저장을 완료해주세요. 이후에는 조회가 어렵습니다.</li>
-            <li>이용권은 이 기기에만 저장돼요. 앱을 지우거나 기기를 바꾸면 남은 이용권이 사라질 수 있어요.</li>
+            <li>리포트는 만든 자리에서 저장해주세요. 저장하지 않으면 다시 볼 수 없어요. 오류로 끊긴 경우에만 1번 다시 볼 수 있어요.</li>
+            <li>
+              {shop?.linked
+                ? "이용권은 구글 계정에 연결돼 있어요. 앱을 지우거나 기기를 바꿔도 다시 로그인하면 쓸 수 있어요."
+                : "1회권은 이 기기에만 저장돼요. 앱을 지우거나 기기를 바꾸면 사라질 수 있어요."}
+            </li>
             <li>미성년자가 보호자 동의 없이 결제하면 본인이나 보호자가 취소할 수 있어요.</li>
           </ul>
         )}
