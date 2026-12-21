@@ -150,7 +150,7 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
     });
   }
   rows.push({
-    label: "가격흐름(동네)",
+    label: "집값 변화(동네)",
     value: c.priceTrend.changePercent === null ? "자료 없음" : signedPercent(c.priceTrend.changePercent),
     sub: `최근6개월 vs 직전6개월 · 비교 ${c.priceTrend.validCells}칸${SAMPLE_NOTE_LABEL[c.priceTrend.sampleNote]} · 예측 아님`,
   });
@@ -257,6 +257,7 @@ export default function PremiumReportView({ report }: { report: PremiumReport })
           ))}
         </ol>
         {report.areaNotice && <p className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900">{report.areaNotice}</p>}
+        {report.householdNotice && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{report.householdNotice}</p>}
         {report.ageNotice && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{report.ageNotice}</p>}
       </section>
 

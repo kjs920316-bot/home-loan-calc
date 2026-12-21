@@ -1,5 +1,5 @@
 import { RankedComplex } from "./score";
-import { INCOME_TYPE_LABEL, PRIORITY_TAGS, PremiumAnswers, PriorityTag, AREA_BAND_LABEL } from "./types";
+import { INCOME_TYPE_LABEL, PRIORITY_TAGS, PremiumAnswers, PriorityTag, ageRangeLabel, areaRangeLabel } from "./types";
 import { formatEokwon, formatKoreanWon } from "../money";
 
 function priorityLabel(tag: PriorityTag): string {
@@ -58,8 +58,8 @@ export function buildReportPrompt(input: {
     `소득 구성: ${INCOME_TYPE_LABEL[answers.incomeType]}, 세전 연소득 ${formatKoreanWon(answers.annualGrossIncomeWon)}`,
     `보유현금: ${formatEokwon(answers.cashWon)}`,
     `매수 희망 가격대: ${formatEokwon(answers.desiredPriceMinWon)} ~ ${formatEokwon(answers.desiredPriceMaxWon)}`,
-    `희망 평형: ${AREA_BAND_LABEL[answers.areaBand]}`,
-    `준공 연한: ${answers.maxAgeYears === null ? "상관없음" : `${answers.maxAgeYears}년 이내`}`,
+    `희망 평형: ${areaRangeLabel(answers.areaMinM2, answers.areaMaxM2)}`,
+    `준공 연한: ${ageRangeLabel(answers.minAgeYears, answers.maxAgeYears) ?? "상관없음"}`,
   ];
 
   const complexLines = ranked.map(describeComplex);

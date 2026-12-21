@@ -64,16 +64,14 @@ export interface FundingAtPrice {
   repayment: MonthlyRepayment | null;
 }
 
+type MoneyAnswers = Pick<PremiumAnswers, "cashWon" | "annualGrossIncomeWon" | "housingStatus" | "firstTimeBuyer">;
+
 /**
  * MCI/MCG(방공제 면제) 가입 여부는 은행·상품마다 달라서 묻지 않고, 무료 계산기 기본값과 같이
  * "방공제 적용"(보수적)으로 계산한다.
  */
-export function computeFundingAtPrice(
-  priceWon: number,
-  answers: Pick<PremiumAnswers, "cashWon" | "annualGrossIncomeWon" | "housingStatus" | "firstTimeBuyer">,
-  regionCode: string
-): FundingAtPrice {
-  const calcAnswers: Answers = {
+function toCalcAnswers(priceWon: number, answers: MoneyAnswers, regionCode: string): Answers {
+  return {
     housingStatus: answers.housingStatus,
     regionCode,
     assetsWon: answers.cashWon,
@@ -92,8 +90,10 @@ export function computeFundingAtPrice(
     firstTimeBuyer: answers.firstTimeBuyer,
     mciMcgAvailable: false,
   };
+}
 
-  const calcResult = calculate(calcAnswers);
+export function computeFundingAtPrice(priceWon: number, answers: MoneyAnswers, regionCode: string): FundingAtPrice {
+  const calcResult = calculate(toCalcAnswers(priceWon, answers, regionCode));
   if (calcResult.blocked) {
     throw new Error(`자금 계산 불가: ${calcResult.reason}`);
   }
@@ -113,6 +113,35 @@ export function computeFundingAtPrice(
     cashUsedWon: Math.min(answers.cashWon, Math.max(0, totalNeededWon - mortgageWon)),
     shortfallWon: result.shortfallWon,
     repayment: computeMonthlyRepayment(mortgageWon),
+  };
+}
+
+/** 가격대를 모르는 사람에게 채워줄 범위: 살 수 있는 최대 금액의 ±15%(사용자 결정 2026-12-19) */
+const SUGGEST_MARGIN = 0.15;
+
+export interface SuggestedPriceRange {
+  /** 현금+주담대로 살 수 있는 최대 집값(부대비용까지 감안) */
+  regulatedMaxWon: number;
+  otherMaxWon: number;
+  minWon: number;
+  maxWon: number;
+}
+
+/** 현금·소득·주택 보유로 살 수 있는 최대 집값을 규제/비규제 지역별로 구해 희망 가격대를 제안한다(신용대출은 빼고 계산). */
+export function suggestPriceRange(answers: MoneyAnswers): SuggestedPriceRange | null {
+  if (!(answers.cashWon > 0)) return null;
+  const maxAt = (code: string) => {
+    const r = calculate(toCalcAnswers(0, answers, code));
+    return r.blocked ? 0 : r.estimatedAffordableRangeWon[1];
+  };
+  const regulatedMaxWon = maxAt("seoul-nowon");
+  const otherMaxWon = maxAt("gyeonggi-other");
+  const round = (v: number) => Math.round(v / 10_000_000) * 10_000_000;
+  return {
+    regulatedMaxWon,
+    otherMaxWon,
+    minWon: round(Math.min(regulatedMaxWon, otherMaxWon) * (1 - SUGGEST_MARGIN)),
+    maxWon: round(Math.max(regulatedMaxWon, otherMaxWon) * (1 + SUGGEST_MARGIN)),
   };
 }
 

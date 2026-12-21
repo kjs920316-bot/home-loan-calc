@@ -82,7 +82,7 @@ export default function AreaSearch({ value, onChange }: { value: PreferredArea[]
                 {r.umdNm === null && <span className="text-slate-400"> 전체</span>}
               </div>
               <div className="text-xs font-normal text-slate-400">
-                {r.bigComplexes > 0 ? `500세대 이상 단지 ${r.bigComplexes.toLocaleString("ko-KR")}곳` : "500세대 이상 단지 없음 — 결과가 나오지 않아요"}
+                {r.bigComplexes > 0 ? `500세대 이상 단지 ${r.bigComplexes.toLocaleString("ko-KR")}곳` : "500세대 이상 단지 없음 — 300세대 이상으로 넓혀 찾아요"}
               </div>
             </OptionButton>
           ))}

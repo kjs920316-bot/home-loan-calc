@@ -110,6 +110,8 @@ export interface PremiumReport {
   ageNotice: string | null;
   /** 희망 동네에서 몇 곳이 나왔는지, 없으면 어느 조건에서 빠졌는지. 희망 동네를 안 골랐으면 null */
   areaNotice: string | null;
+  /** 후보가 적어 300세대까지 넓힌 결과가 섞였을 때 안내. 없으면 null */
+  householdNotice: string | null;
   caveats: string[];
   sources: string[];
 }

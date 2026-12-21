@@ -63,7 +63,7 @@ const rankedNoDistance: RankedComplex = {
     excludedTags: ["school", "investment"],
     dataAsOfLabel: "2026년 11월 기준",
   });
-  check("학원가/최근 가격흐름 제외 안내 포함", prompt.includes("학원가, 최근 가격흐름") && prompt.includes("반영되지 않았다는 점"));
+  check("학원가/최근 가격흐름 제외 안내 포함", prompt.includes("학원가, 투자가치(상승여력)") && prompt.includes("반영되지 않았다는 점"));
 }
 
 console.log(`\n총 ${failures === 0 ? "전부 통과" : failures + "개 실패"}`);

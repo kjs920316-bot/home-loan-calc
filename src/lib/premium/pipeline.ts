@@ -2,7 +2,7 @@
  * 요청 시점 파이프라인(가안, 2026-12-20). 단지 색인(complexIndex) + 사용자 입력 → PremiumReport.
  *
  *  1. 희망 가격대 × 평형(전용면적 구간): 단지·면적 칸의 최근 3개월 가중평균가(0.4/0.3/0.3)가 가격대 안
- *  2. 500세대 이상(사용자 결정 2026-12-19)
+ *  2. 500세대 이상(사용자 결정 2026-12-19). 후보가 적으면 300세대까지 넓히고 알려준다
  *  3. 점수(2026-12-21 개편): 학원(반경 3km)·가격흐름은 후보 안 백분위, 통근은 15분 구간·손바뀜은 회전율 2%p 구간 점수. 비중은 metricShares
  *  4. "지금 자금으로 가능"/"추가 자금 필요" 두 묶음으로 나누고, 직장 입력 시 묶음마다 예상 점수 높은 순으로
  *     카카오 실시간 조회(합쳐서 호출 상한) → 통근 한도 초과 제외 → 실제 통근시간으로 다시 점수
@@ -21,9 +21,12 @@ import { computeFundingAtPrice, explainMortgageLimit, type FundingAtPrice } from
 import type { ComplexIndexEntry } from "./complexIndex";
 import { areaPrice, type AreaPrice } from "../rtms/batch";
 import type { FundingOverview, PremiumReport, ReportComplex } from "./reportTypes";
-import { AREA_BAND_LABEL, AREA_BAND_RANGE, PRIORITY_TAGS, type PremiumAnswers, type PriorityTag } from "./types";
+import { PRIORITY_TAGS, ageRangeLabel, areaRangeLabel, type PremiumAnswers, type PriorityTag } from "./types";
 
 export const MIN_HOUSEHOLDS = 500;
+/** 500세대 이상 후보가 RELAX_BELOW곳(두 자금 묶음을 채울 수) 미만이거나, 희망 동네에 하나도 없으면 여기까지 넓힌다 */
+export const RELAXED_MIN_HOUSEHOLDS = 300;
+export const RELAX_BELOW = 10;
 /** 자금 묶음마다 보여줄 단지 수 */
 export const GROUP_SIZE = 5;
 /** 리포트 1건당 카카오 호출 상한 — 무료 일 1,000건 기준 하루 최소 50건 리포트 */
@@ -46,7 +49,7 @@ export const REPORT_CAVEATS = [
   `월 상환액은 ${MARKET_MORTGAGE_RATE.monthLabel} 은행 신규 주담대 평균금리 연 ${MARKET_MORTGAGE_RATE.percent}%(한국은행)가 30년 동안 그대로라고 보고 계산했습니다. 실제 금리는 개인·상품마다 다르고, 변동금리면 바뀝니다.`,
   "부족분에는 신용대출이 아직 반영되지 않았습니다. 신용대출도 DSR에 포함되므로 주담대를 많이 받을수록 신용대출 여유는 줄어듭니다.",
   "표시 가격은 같은 단지·같은 평형의 최근 3개월 실거래를 박스플롯(사분위 범위 1.5배) 기준으로 극단값을 뺀 뒤, 최근 달 40%·나머지 두 달 30%씩 가중평균한 값입니다. 신고 지연 때문에 가장 최근 달은 약 두 달 전입니다.",
-  "가격흐름은 단지가 아니라 동네(법정동) 값입니다. 같은 단지·같은 평형끼리 비교한 변화율의 동네 중앙값이며, 표본이 적으면 시군구 값과 섞습니다.",
+  "집값 변화는 단지가 아니라 동네(법정동) 값입니다. 같은 단지·같은 평형끼리 비교한 변화율의 동네 중앙값이며, 표본이 적으면 시군구 값과 섞습니다.",
   "학원 수는 단지에서 직선 3km 안에 있는, 교육청 등록 '입시·검정 및 보습' 학원 수입니다. 학교 정보는 포함하지 않습니다.",
   "통근시간은 조회 시점의 카카오 대중교통 경로 기준이며 출퇴근 혼잡은 반영되지 않습니다.",
   "평형은 전용면적 기준입니다. 방·화장실 구성은 같은 평형이라도 단지마다 다르니 단지 평면도에서 확인해 주세요.",
@@ -138,9 +141,11 @@ export function commuteScore(minutes: number): number {
   return Math.max(0, 100 - 20 * Math.max(0, Math.ceil(minutes / 15) - 1));
 }
 
-/** 준공 N년 이내인지(연 단위). 준공연도를 모르면 false */
-export function withinAge(buildYear: number | null, maxAgeYears: number, now: Date): boolean {
-  return buildYear !== null && buildYear > 0 && now.getFullYear() - buildYear <= maxAgeYears;
+/** 준공 min년 이상 max년 이내인지(연 단위). 준공연도를 모르면 false */
+export function withinAge(buildYear: number | null, minAgeYears: number, maxAgeYears: number | null, now: Date): boolean {
+  if (buildYear === null || buildYear <= 0) return false;
+  const age = now.getFullYear() - buildYear;
+  return age >= minAgeYears && (maxAgeYears === null || age <= maxAgeYears);
 }
 
 /** 손바뀜률(%) = 최근 12개월 거래건수 ÷ 세대수. 화면 표시와 점수가 어긋나지 않게 둘 다 소수 첫째 자리로 반올림한 값을 쓴다. */
@@ -216,7 +221,7 @@ function topPercentLabel(pct: number) {
 export async function runPremiumPipeline(index: ComplexIndexEntry[], input: PipelineInput): Promise<PremiumReport> {
   const { answers, workplace, commuteLimitMinutes } = input;
   const now = input.now ?? new Date();
-  const range = AREA_BAND_RANGE[answers.areaBand];
+  const range: [number, number] = [answers.areaMinM2, answers.areaMaxM2];
   const areas = answers.preferredAreas ?? [];
   // 희망 동네 단지가 단계마다 몇 곳 남았는지 — 결과가 없을 때 이유를 알려주려고 센다
   const prefLeft: { count: number; lost: string }[] = [];
@@ -246,19 +251,35 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   funnel.push({ label: "희망 가격대·평형", count: priced.length });
   countPref(priced, "이 가격대·평형으로 최근 거래된 단지가 없어요");
 
-  // 2. 500세대 이상
-  const bigAll = priced.filter((p) => p.c.households >= MIN_HOUSEHOLDS);
-  funnel.push({ label: `${MIN_HOUSEHOLDS}세대 이상`, count: bigAll.length });
-  countPref(bigAll, `가격은 맞지만 ${MIN_HOUSEHOLDS}세대 이상인 단지가 없어요`);
+  const ageLabel = ageRangeLabel(answers.minAgeYears, answers.maxAgeYears);
+  const okAge = (p: Candidate) => ageLabel === null || withinAge(p.c.buildYear, answers.minAgeYears, answers.maxAgeYears, now);
+  const maxKm = workplace && commuteLimitMinutes ? commuteLimitMinutes * STRAIGHT_KM_PER_MINUTE : null;
+  const kmOf = (p: Candidate) =>
+    workplace && p.c.lat !== null && p.c.lng !== null ? haversineDistanceMeters({ lat: p.c.lat, lng: p.c.lng }, workplace) / 1000 : Infinity;
+  const reachable = (p: Candidate) => maxKm === null || kmOf(p) <= maxKm;
+
+  // 2. 500세대 이상. 나머지 조건까지 맞는 곳이 적으면 300세대까지 넓힌다(통근 조회 전에 정하므로 조회 상한은 그대로)
+  const strict = priced.filter((p) => p.c.households >= MIN_HOUSEHOLDS && okAge(p) && reachable(p));
+  const relaxAll = strict.length < RELAX_BELOW;
+  const relaxPreferred = !relaxAll && areas.length > 0 && !strict.some((p) => p.preferred);
+  const bigAll = priced.filter((p) => p.c.households >= (relaxAll || (relaxPreferred && p.preferred) ? RELAXED_MIN_HOUSEHOLDS : MIN_HOUSEHOLDS));
+  const hasSmall = bigAll.some((p) => p.c.households < MIN_HOUSEHOLDS);
+  funnel.push({
+    label: !hasSmall
+      ? `${MIN_HOUSEHOLDS}세대 이상`
+      : relaxAll
+        ? `${RELAXED_MIN_HOUSEHOLDS}세대 이상(후보가 적어 넓힘)`
+        : `${MIN_HOUSEHOLDS}세대 이상(희망 동네는 ${RELAXED_MIN_HOUSEHOLDS})`,
+    count: bigAll.length,
+  });
+  countPref(bigAll, `가격은 맞지만 ${RELAXED_MIN_HOUSEHOLDS}세대 이상인 단지가 없어요`);
 
   // 2-1. 준공 연한(고른 경우만). 준공연도를 모르는 단지는 조건을 확인할 수 없어 뺀다
-  const maxAge = answers.maxAgeYears;
-  const big = maxAge === null ? bigAll : bigAll.filter((p) => withinAge(p.c.buildYear, maxAge, now));
-  const tooOld = maxAge === null ? [] : bigAll.filter((p) => !big.includes(p));
-  let olderReachable = tooOld.length;
-  if (maxAge !== null) {
-    funnel.push({ label: `준공 ${maxAge}년 이내`, count: big.length });
-    countPref(big, `준공 ${maxAge}년 이내인 단지가 없어요`);
+  const big = bigAll.filter(okAge);
+  const olderReachable = bigAll.filter((p) => !okAge(p) && reachable(p)).length;
+  if (ageLabel !== null) {
+    funnel.push({ label: `준공 ${ageLabel}`, count: big.length });
+    countPref(big, `준공 ${ageLabel}인 단지가 없어요`);
   }
 
   // 3. 점수(후보 안 백분위)
@@ -307,18 +328,12 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   };
   const split = (list: Candidate[]) => [list.filter((p) => p.funding.shortfallWon <= 0), list.filter((p) => p.funding.shortfallWon > 0)];
   let pools: Candidate[][];
-  if (workplace && commuteLimitMinutes) {
-    const maxKm = commuteLimitMinutes * STRAIGHT_KM_PER_MINUTE;
-    const near = big.filter((p) => {
-      if (p.c.lat === null || p.c.lng === null) return false;
-      const km = haversineDistanceMeters({ lat: p.c.lat, lng: p.c.lng }, workplace) / 1000;
-      p.pct.commute = commuteScore(estimateCommuteMinutes(km));
+  if (workplace && commuteLimitMinutes && maxKm !== null) {
+    const near = big.filter(reachable);
+    for (const p of near) {
+      p.pct.commute = commuteScore(estimateCommuteMinutes(kmOf(p)));
       p.score = scoreOf(tags, p.pct, input.shareRule);
-      return km <= maxKm;
-    });
-    olderReachable = tooOld.filter(
-      (p) => p.c.lat !== null && p.c.lng !== null && haversineDistanceMeters({ lat: p.c.lat, lng: p.c.lng }, workplace) / 1000 <= maxKm
-    ).length;
+    }
     funnel.push({ label: `직선 ${Math.round(maxKm)}km 이내`, count: near.length });
     countPref(near, `직장에서 직선 ${Math.round(maxKm)}km 안에 있는 단지가 없어요`);
     pools = split(near);
@@ -368,13 +383,23 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
     scoreShares: displayShares(shares),
     funnel,
     ageNotice:
-      maxAge !== null && group.length < GROUP_SIZE && olderReachable > 0
-        ? `준공 ${maxAge}년 이내 조건 때문에 결과가 적어요. 조건을 넓히면 같은 가격대·평형의 후보가 ${olderReachable}곳 더 있어요${workplace ? "(통근시간 확인 전)" : ""}.`
+      ageLabel !== null && group.length < GROUP_SIZE && olderReachable > 0
+        ? `준공 ${ageLabel} 조건 때문에 결과가 적어요. 조건을 넓히면 같은 가격대·평형의 후보가 ${olderReachable}곳 더 있어요${workplace ? "(통근시간 확인 전)" : ""}.`
         : null,
     areaNotice: areaNotice(group),
+    householdNotice: householdNotice(group),
     caveats: REPORT_CAVEATS,
     sources: REPORT_SOURCES,
     };
+  }
+
+  function householdNotice(group: Candidate[]): string | null {
+    const small = group.filter((p) => p.c.households < MIN_HOUSEHOLDS).length;
+    if (small === 0) return null;
+    const why = relaxAll
+      ? `조건에 맞는 ${MIN_HOUSEHOLDS}세대 이상 단지가 ${strict.length}곳뿐이라`
+      : `희망 동네에는 조건에 맞는 ${MIN_HOUSEHOLDS}세대 이상 단지가 없어서, 그 동네만`;
+    return `${why} ${RELAXED_MIN_HOUSEHOLDS}세대 이상까지 넓혀 찾았어요. 아래 결과 중 ${small}곳이 ${MIN_HOUSEHOLDS}세대 미만이에요.`;
   }
 
   function areaNotice(group: Candidate[]): string | null {
@@ -392,7 +417,7 @@ const METRIC_LABELS: [MetricKey, string][] = [
   ["academy", "학원"],
   ["commute", "통근"],
   ["turnover", "손바뀜"],
-  ["trend", "가격흐름"],
+  ["trend", "집값 변화"],
 ];
 
 /** 화면용 정수 비중 — 반올림해도 합이 100이 되게 가장 큰 항목에서 맞춘다 */
@@ -418,7 +443,7 @@ function toReportComplex(p: Candidate, workplace: Workplace | null, now: Date): 
   const per100 = `1년에 100세대 중 약 ${Math.round(turnoverPct)}집 거래`;
   strengths.push({ label: per100, weak: `거래가 적은 편(${per100})`, pct: p.pct.turnover });
   if (p.pct.trend !== null)
-    strengths.push({ label: `가격흐름 후보 중 ${topPercentLabel(p.pct.trend)}`, weak: `가격흐름 후보 중 하위 ${Math.max(1, p.pct.trend)}%`, pct: p.pct.trend });
+    strengths.push({ label: `동네 집값 상승률 후보 중 ${topPercentLabel(p.pct.trend)}`, weak: `동네 집값 상승률 후보 중 하위 ${Math.max(1, p.pct.trend)}%`, pct: p.pct.trend });
   if (p.commute && p.commute.minutes !== null)
     strengths.push({ label: `통근 ${p.commute.minutes}분`, weak: `통근 ${p.commute.minutes}분(먼 편)`, pct: commuteScore(p.commute.minutes) });
   strengths.sort((a, b) => b.pct - a.pct);
@@ -426,6 +451,7 @@ function toReportComplex(p: Candidate, workplace: Workplace | null, now: Date): 
   const weaknesses: string[] = [];
   for (const s of strengths) if (s.pct < 30) weaknesses.push(s.weak);
   if (c.academy === null) weaknesses.push("학원 수 자료 없음");
+  if (c.households < MIN_HOUSEHOLDS) weaknesses.push(`${MIN_HOUSEHOLDS}세대 미만 단지`);
   const age = c.buildYear ? now.getFullYear() - c.buildYear : null;
   if (age !== null && age >= 30) weaknesses.push(`준공 ${age}년차`);
   if (funding.shortfallWon > 0) weaknesses.push(`현금+주담대 외 부족분 약 ${formatEokwon(funding.shortfallWon, 1)}`);
@@ -477,15 +503,16 @@ function fundingOverviews(answers: PremiumAnswers, group: Candidate[]): FundingO
 
 function inputSummary(a: PremiumAnswers, workplace: Workplace | null): string {
   const housing =
-    a.housingStatus === "none" ? (a.firstTimeBuyer ? "무주택 생애최초" : "무주택(생애최초 아님)") : a.housingStatus === "one" ? "1주택" : "다주택";
+    a.housingStatus === "none" ? (a.firstTimeBuyer ? "무주택 생애최초" : "무주택(생애최초 아님)") : a.housingStatus === "one" ? "1주택(기존 집 처분 조건)" : "다주택";
+  const age = ageRangeLabel(a.minAgeYears, a.maxAgeYears);
   return [
     `보유현금 ${formatEokwon(a.cashWon, 1)}`,
-    `세전 연소득 ${formatKoreanWon(a.annualGrossIncomeWon)}`,
+    `세전 연소득 ${a.incomeEstimated ? "약 " : ""}${formatKoreanWon(a.annualGrossIncomeWon)}${a.incomeEstimated ? "(실수령액으로 추정)" : ""}`,
     housing,
     workplace ? `직장 ${workplace.label}` : "출퇴근 조건 없음",
     a.preferredAreas?.length ? `희망 동네 ${a.preferredAreas.map((x) => x.label).join(", ")}` : "",
-    a.areaBand === "any" ? "평형 상관없음" : AREA_BAND_LABEL[a.areaBand],
-    a.maxAgeYears === null ? "" : `준공 ${a.maxAgeYears}년 이내`,
+    areaRangeLabel(a.areaMinM2, a.areaMaxM2),
+    age === null ? "" : `준공 ${age}`,
   ]
     .filter(Boolean)
     .join(" · ");

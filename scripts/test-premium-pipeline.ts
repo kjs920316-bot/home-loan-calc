@@ -7,9 +7,10 @@ import {
 import { makeRadiusCounter } from "../src/lib/academy/radius";
 import { turnoverPercent, turnoverScore, GROUP_SIZE, MAX_COMMUTE_CALLS, commuteScore, metricShares, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
 import { buildAreaOptions, inArea, searchAreas } from "../src/lib/premium/area";
-import { computeMonthlyRepayment } from "../src/lib/premium/funding";
+import { computeFundingAtPrice, computeMonthlyRepayment, suggestPriceRange } from "../src/lib/premium/funding";
+import { annualGrossFromMonthlyNet, annualNetFromGross } from "../src/lib/premium/netIncome";
 import { MARKET_MORTGAGE_RATE } from "../src/lib/regulations";
-import { DEFAULT_PREMIUM_ANSWERS, type PremiumAnswers } from "../src/lib/premium/types";
+import { AREA_STOPS, DEFAULT_PREMIUM_ANSWERS, ageRangeLabel, areaRangeLabel, areaStopIndexes, type PremiumAnswers } from "../src/lib/premium/types";
 
 let fail = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -95,12 +96,13 @@ const answers: PremiumAnswers = {
   annualGrossIncomeWon: 70_000_000,
   desiredPriceMinWon: 600_000_000,
   desiredPriceMaxWon: 800_000_000,
-  areaBand: "medium",
+  areaMinM2: 67,
+  areaMaxM2: 92,
 };
 const index: ComplexIndexEntry[] = [
   cx({ aptSeq: "A", lat: 37.601, academy: { count: 400, topPercent: 2 } }),
   cx({ aptSeq: "B", lat: 37.602, academy: { count: 5, topPercent: 85 }, deals12m: 200 }),
-  cx({ aptSeq: "SMALL", households: 300 }),
+  cx({ aptSeq: "SMALL", households: 200 }),
   cx({ aptSeq: "PRICEY", areas: [{ areaM2: 84, recentMedianWon: 1_200_000_000, recentCount: 5, priorMedianWon: null, priorCount: 0 }] }),
   cx({ aptSeq: "FAR", lat: 37.0, lng: 127.0 }),
   cx({ aptSeq: "SLOW", lat: 37.603 }),
@@ -122,7 +124,7 @@ const index: ComplexIndexEntry[] = [
   });
   const names = r.complexes.map((c) => c.name);
   check("가격대 밖 제외", !names.includes("PRICEY"));
-  check("500세대 미만 제외", !names.includes("SMALL"));
+  check("300세대 미만은 넓혀도 제외", !names.includes("SMALL"));
   check("직선거리 밖은 카카오 조회도 안 함", !calls.includes("FAR"), calls.join(","));
   check("통근 한도 초과 제외", !names.includes("SLOW"));
   check("남은 단지 포함", ["A", "B", "SEOUL"].every((n) => names.includes(n)), names.join(","));
@@ -147,6 +149,37 @@ const index: ComplexIndexEntry[] = [
   check("결과 적으면 안내, 거리 밖은 세지 않음", age5.ageNotice?.includes("2곳") === true, age5.ageNotice ?? "");
   const ageAny = await runAge(null);
   check("상관없음이면 거르지 않음", ageAny.complexes.length === 3 && ageAny.ageNotice === null);
+
+  const over = await runPremiumPipeline(ages, { answers: { ...answers, minAgeYears: 30 }, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }), now: new Date("2026-12-20T00:00:00Z") });
+  check("준공 30년 이상만", over.complexes.map((c) => c.name).sort().join() === "OLD,OLDFAR");
+  check("준공 이름", ageRangeLabel(0, null) === null && ageRangeLabel(0, 15) === "15년 이내" && ageRangeLabel(30, null) === "30년 이상" && ageRangeLabel(10, 20) === "10~20년");
+
+  // 평형 칸: 빈 구간 없음, 칸 ↔ 범위 왕복
+  check("평형 칸이 끊김 없이 이어짐", AREA_STOPS.every((s, i) => i === 0 || s.minM2 === AREA_STOPS[i - 1].maxM2 + 1));
+  check("평형 칸 왕복", AREA_STOPS.every((s, i) => AREA_STOPS.slice(i).every((e, j) => areaStopIndexes(s.minM2, e.maxM2).join() === `${i},${i + j}`)));
+  check("평형 이름", areaRangeLabel(0, 9999) === "평형 상관없음" && areaRangeLabel(55, 92) === "전용 59㎡ ~ 84㎡ (20평대 ~ 30평대)", areaRangeLabel(55, 92));
+
+  // 세대수 완화
+  const wide = (nBig: number, extra: ComplexIndexEntry[], pa: PremiumAnswers["preferredAreas"] = []) =>
+    runPremiumPipeline([...Array.from({ length: nBig }, (_, i) => cx({ aptSeq: `W${i}`, umdNm: `라${i}동` })), ...extra], { answers: { ...answers, preferredAreas: pa }, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }) });
+  const small = cx({ aptSeq: "S350", households: 350, umdNm: "마동", deals12m: 200, academy: { count: 900, topPercent: 1 } });
+  const w9 = await wide(9, [small]);
+  check("500세대↑가 10곳 미만이면 300세대까지 넓힘", w9.complexes.some((c) => c.name === "S350" && c.weaknesses.some((x) => x.includes("500세대 미만"))) && w9.householdNotice!.includes("9곳뿐"), w9.householdNotice ?? "");
+  const w10 = await wide(10, [small]);
+  check("10곳이면 넓히지 않음", !w10.complexes.some((c) => c.name === "S350") && w10.householdNotice === null);
+  const wp = await wide(10, [small, { ...small, aptSeq: "S360", umdNm: "바동" }], [{ label: "경기 남양주시 마동", sido: "41", sggNm: "남양주시", umdNm: "마동" }]);
+  check("희망 동네에 큰 단지가 없으면 그 동네만 넓힘", wp.complexes[0].name === "S350" && !wp.complexes.some((c) => c.name === "S360") && wp.householdNotice!.includes("그 동네만"), wp.householdNotice ?? "");
+
+  // 실수령 → 세전
+  check("실수령 환산 왕복 오차 10만원 이내", [2500, 3600, 5000, 7000, 10000, 15000, 30000].every((v) => Math.abs(annualGrossFromMonthlyNet(annualNetFromGross(v * 10000) / 12) - v * 10000) <= 100_000));
+  console.log("     세전 3000/5000/7000/1억 → 월 실수령(만원)", [3000, 5000, 7000, 10000].map((v) => Math.round(annualNetFromGross(v * 10000) / 12 / 10000)).join("/"));
+  check("실수령은 소득이 늘면 늘어남", Array.from({ length: 200 }, (_, i) => annualNetFromGross((i + 1) * 2_000_000)).every((v, i, a) => i === 0 || v > a[i - 1]));
+
+  // 가격대 제안: 최대 금액에서는 부족분 0, 조금 넘으면 부족
+  const me = { cashWon: 300_000_000, annualGrossIncomeWon: 70_000_000, housingStatus: "none" as const, firstTimeBuyer: false };
+  const sg = suggestPriceRange(me)!;
+  check("제안 최대 금액에서 부족분 0, 1% 넘으면 부족", computeFundingAtPrice(Math.floor(sg.regulatedMaxWon) - 1000, me, "seoul-nowon").shortfallWon === 0 && computeFundingAtPrice(sg.regulatedMaxWon * 1.01, me, "seoul-nowon").shortfallWon > 0, `규제 ${(sg.regulatedMaxWon / 1e8).toFixed(2)}억, 비규제 ${(sg.otherMaxWon / 1e8).toFixed(2)}억 → ${sg.minWon / 1e8}~${sg.maxWon / 1e8}억`);
+  check("현금 0이면 제안 없음", suggestPriceRange({ ...me, cashWon: 0 }) === null);
 
   // 월 상환액: 표준 공식과 비교
   const L = 300_000_000;
@@ -188,7 +221,7 @@ const index: ComplexIndexEntry[] = [
   const m3 = await runMix(50, [...mix.slice(0, 2), ...mix.slice(30)]);
   check("희망 동네가 모자라면 다른 동네로 채움", m3.rep.complexes.slice(0, 2).every((c) => c.inPreferredArea) && m3.rep.complexes.length === 5 && m3.calls2 === MAX_COMMUTE_CALLS, m3.rep.areaNotice ?? "");
   const m4 = await runMix(50, mix.map((c, i) => (i < 30 ? { ...c, households: 200 } : c)));
-  check("소규모 단지뿐이면 이유 안내", m4.rep.areaNotice!.includes("500세대"), m4.rep.areaNotice ?? "");
+  check("소규모 단지뿐이면 이유 안내", m4.rep.areaNotice!.includes("300세대"), m4.rep.areaNotice ?? "");
   check("희망 동네 없으면 안내 없음", r.areaNotice === null && r.complexes.every((c) => !c.inPreferredArea));
 
   // 한 동 최대 3곳

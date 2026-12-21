@@ -333,6 +333,9 @@ export const diagnosePlus = onCall(
       !(a.cashWon >= 0) ||
       !(a.annualGrossIncomeWon >= 0) ||
       (a.maxAgeYears != null && !(a.maxAgeYears > 0)) ||
+      (a.minAgeYears != null && !(a.minAgeYears >= 0 && a.minAgeYears < (a.maxAgeYears ?? Infinity))) ||
+      (a.areaMinM2 != null && !(a.areaMinM2 >= 0)) ||
+      (a.areaMaxM2 != null && !(a.areaMaxM2 >= (a.areaMinM2 ?? 0))) ||
       (a.preferredAreas != null &&
         !(
           Array.isArray(a.preferredAreas) &&
