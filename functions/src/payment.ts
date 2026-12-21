@@ -12,9 +12,9 @@ import { Ledger, revenueCatLedger } from "./paymentRules";
  */
 export const PAYMENT_READY: boolean = false;
 /** 비밀값 아님 */
-const RC_PROJECT_ID = "";
+const RC_PROJECT_ID = "proj6733cfe7";
 /** 앱에 들어가는 공개 SDK 키(goog_...). 비밀값 아님 */
-export const RC_ANDROID_PUBLIC_KEY = "";
+export const RC_ANDROID_PUBLIC_KEY = "goog_JukJXKznqDyIkoakTyWngXjxSLg";
 /**
  * 구글 로그인용 "웹" 클라이언트 ID(...apps.googleusercontent.com). 비밀값 아님.
  * 비어 있으면 앱에 5·10회권과 구글 연결이 나오지 않고 1회권만 판다.
