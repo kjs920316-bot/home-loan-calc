@@ -61,6 +61,18 @@ export const MAX_AGE_CHOICES: { years: number | null; label: string }[] = [
   { years: 5, label: "5년 이내" },
 ];
 
+/** 희망 동네. sggNm이 null이면 시도 전체, umdNm이 null이면 시군구 전체 */
+export interface PreferredArea {
+  /** 예: "서울 노원구 상계동" */
+  label: string;
+  /** 시도 코드(11 서울, 28 인천, 41 경기) */
+  sido: string;
+  sggNm: string | null;
+  umdNm: string | null;
+}
+
+export const MAX_PREFERRED_AREAS = 3;
+
 /** 유료 "부동산 매매진단 플러스" 기능의 입력값. 무료 계산기(Answers)와는 별개로, 기존 계산기 값을 캐리오버하지 않고 새로 입력받는다. */
 export interface PremiumAnswers {
   /** 1~2순위, 순서가 우선순위. 최대 2개. */
@@ -74,6 +86,8 @@ export interface PremiumAnswers {
   commuteNotNeeded: boolean;
   /** 통근 허용 시간(분) — 이 시간 안에 닿는 단지만 남긴다 */
   commuteLimitMinutes: number;
+  /** 희망 동네(최대 3곳). 비어 있으면 조건만으로 찾는다. 거르지는 않고 먼저 보여준다 */
+  preferredAreas: PreferredArea[];
   intent: BuyerIntent;
   incomeType: IncomeType;
   /**
@@ -103,6 +117,7 @@ export const DEFAULT_PREMIUM_ANSWERS: PremiumAnswers = {
   workplaceStation: null,
   commuteNotNeeded: false,
   commuteLimitMinutes: 60,
+  preferredAreas: [],
   intent: "liveIn",
   incomeType: "solo",
   cashWon: 0,

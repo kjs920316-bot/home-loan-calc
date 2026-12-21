@@ -1,6 +1,7 @@
 import { calculate } from "../calc";
 import { formatKoreanWon } from "../money";
-import { getBangongjeWon, getLtvPercent, getRegion } from "../regulations";
+import { MARKET_MORTGAGE_RATE, getBangongjeWon, getLtvPercent, getRegion } from "../regulations";
+import { computeRepaymentSummary } from "../repayment";
 import type { Answers, LimitBreakdown } from "../types";
 import type { PremiumAnswers } from "./types";
 
@@ -12,6 +13,40 @@ import type { PremiumAnswers } from "./types";
  * 신용대출은 아직 넣지 않는다 — 신용대출 한도·DSR 산정 기준을 공식 원문으로 확인하기 전이라
  * (확인 후 creditLoanRoomWon 같은 필드로 추가 예정).
  */
+export const REPAYMENT_YEARS = 30;
+
+/** 주담대 월 상환액(30년, 거치 없음, 시중 평균금리) */
+export interface MonthlyRepayment {
+  ratePercent: number;
+  /** 예: "2026년 10월" */
+  rateMonthLabel: string;
+  years: number;
+  /** 원리금균등: 매달 같은 금액 */
+  equalPIWon: number;
+  equalPITotalInterestWon: number;
+  /** 원금균등: 첫 달이 가장 많고 매달 줄어든다 */
+  equalPrincipalFirstWon: number;
+  equalPrincipalLastWon: number;
+  equalPrincipalTotalInterestWon: number;
+}
+
+export function computeMonthlyRepayment(loanWon: number): MonthlyRepayment | null {
+  if (!(loanWon > 0)) return null;
+  const base = { loanWon, annualRatePercent: MARKET_MORTGAGE_RATE.percent, years: REPAYMENT_YEARS, graceYears: 0 };
+  const pi = computeRepaymentSummary({ ...base, method: "equalPI" });
+  const ep = computeRepaymentSummary({ ...base, method: "equalPrincipal" });
+  return {
+    ratePercent: MARKET_MORTGAGE_RATE.percent,
+    rateMonthLabel: MARKET_MORTGAGE_RATE.monthLabel,
+    years: REPAYMENT_YEARS,
+    equalPIWon: Math.round(pi.firstMonthPaymentWon),
+    equalPITotalInterestWon: Math.round(pi.totalInterestWon),
+    equalPrincipalFirstWon: Math.round(ep.firstMonthPaymentWon),
+    equalPrincipalLastWon: Math.round(ep.lastMonthPaymentWon),
+    equalPrincipalTotalInterestWon: Math.round(ep.totalInterestWon),
+  };
+}
+
 export interface FundingAtPrice {
   priceWon: number;
   /** 취득세(지방교육세 포함) + 중개보수 + 이사비 + 기타 */
@@ -25,6 +60,8 @@ export interface FundingAtPrice {
   cashUsedWon: number;
   /** 보유현금 + 주담대로 못 채우는 돈 — 신용대출·퇴직금 등으로 메워야 함. 0이면 충분 */
   shortfallWon: number;
+  /** 주담대가 0이면 null */
+  repayment: MonthlyRepayment | null;
 }
 
 /**
@@ -42,7 +79,7 @@ export function computeFundingAtPrice(
     assetsWon: answers.cashWon,
     annualGrossIncomeWon: answers.annualGrossIncomeWon,
     existingDebt: { hasExistingDebt: false, monthlyPaymentWon: 0, willBeSettledBySaleBeforeNewLoan: false },
-    interestRatePercent: 4.5,
+    interestRatePercent: MARKET_MORTGAGE_RATE.percent,
     marriage: { married: false },
     children: { hasChildren: false },
     targetProperty: {
@@ -75,6 +112,7 @@ export function computeFundingAtPrice(
     bindingFactor: result.limitBreakdown.bindingFactor,
     cashUsedWon: Math.min(answers.cashWon, Math.max(0, totalNeededWon - mortgageWon)),
     shortfallWon: result.shortfallWon,
+    repayment: computeMonthlyRepayment(mortgageWon),
   };
 }
 

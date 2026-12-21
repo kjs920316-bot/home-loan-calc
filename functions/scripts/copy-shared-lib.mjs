@@ -14,7 +14,7 @@ const DEST_LIB = join(__dirname, "..", "src", "lib");
 const MODULE_DIRS = ["rtms", "geo", "premium", "academy", "transit", "kapt"];
 // premium/report.ts가 src/lib/money.ts(폴더가 아니라 단일 파일)를 참조해서 같이 복사해야 함.
 // premium/funding.ts가 무료 계산기와 같은 대출·취득세 로직(calc.ts → regulations.ts, types.ts)을 써서 같이 복사.
-const MODULE_FILES = ["money.ts", "calc.ts", "regulations.ts", "types.ts"];
+const MODULE_FILES = ["money.ts", "calc.ts", "regulations.ts", "repayment.ts", "types.ts"];
 
 if (existsSync(DEST_LIB)) rmSync(DEST_LIB, { recursive: true, force: true });
 

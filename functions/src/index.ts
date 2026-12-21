@@ -6,13 +6,14 @@ import { defineSecret } from "firebase-functions/params";
 import { GoogleGenAI } from "@google/genai";
 import { buildReportPrompt } from "./lib/premium/report";
 import { RankedComplex } from "./lib/premium/score";
-import { DEFAULT_PREMIUM_ANSWERS, PremiumAnswers, PriorityTag } from "./lib/premium/types";
+import { DEFAULT_PREMIUM_ANSWERS, MAX_PREFERRED_AREAS, PremiumAnswers, PriorityTag } from "./lib/premium/types";
 import { fetchAllJusoRecords, fetchJusoRecordsForLawdCd } from "./jusoStorage";
 import { RTMS_SNAPSHOT_PATH, RtmsSnapshotFile, runRtmsBatch } from "./rtmsBatch";
 import { getStorage } from "firebase-admin/storage";
 import { joinKaptToRtms } from "./lib/kapt/join";
 import { loadComplexIndex, runComplexIndexBatch } from "./complexIndexBatch";
-import { runPremiumPipeline, Workplace } from "./lib/premium/pipeline";
+import { MIN_HOUSEHOLDS, runPremiumPipeline, Workplace } from "./lib/premium/pipeline";
+import { AreaOption, buildAreaOptions, searchAreas } from "./lib/premium/area";
 import { runKaptBatch } from "./kaptBatch";
 import { loadMergedKapt } from "./kaptSeed";
 import { fetchAllAcademyItems } from "./lib/academy/client";
@@ -331,7 +332,13 @@ export const diagnosePlus = onCall(
       a.desiredPriceMinWon > a.desiredPriceMaxWon ||
       !(a.cashWon >= 0) ||
       !(a.annualGrossIncomeWon >= 0) ||
-      (a.maxAgeYears != null && !(a.maxAgeYears > 0))
+      (a.maxAgeYears != null && !(a.maxAgeYears > 0)) ||
+      (a.preferredAreas != null &&
+        !(
+          Array.isArray(a.preferredAreas) &&
+          a.preferredAreas.length <= MAX_PREFERRED_AREAS &&
+          a.preferredAreas.every((x) => typeof x?.label === "string" && x.label.length <= 40 && typeof x.sido === "string" && /^\d{2}$/.test(x.sido))
+        ))
     ) {
       throw new HttpsError("invalid-argument", "answers(보유현금·세전소득·희망 가격대)가 올바르지 않습니다.");
     }
@@ -354,9 +361,8 @@ export const diagnosePlus = onCall(
         commuteLimitMinutes: limit,
         getCommute: async (from, to) => {
           if (kakaoErrors >= 3) return { minutes: null, transfers: null };
-          c.kakao = (c.kakao ?? 0) + 1;
           try {
-            const s = summarizeTransit(await fetchTransitRoute(key, from, to));
+            const s = summarizeTransit(await fetchTransitRoute(key, from, to, () => (c.kakao = (c.kakao ?? 0) + 1)));
             return { minutes: s.minutes, transfers: s.transfers };
           } catch (e) {
             kakaoErrors++;
@@ -367,6 +373,10 @@ export const diagnosePlus = onCall(
         },
       }
     );
+    // 조회가 끊긴 채로 "통근 가능한 곳 없음"이라고 잘못 알리지 않도록, 조회를 포기했으면 리포트를 내지 않는다
+    if (kakaoErrors >= 3) {
+      throw new HttpsError("unavailable", "통근시간 조회가 원활하지 않아 리포트를 만들지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
     c.shown = report.complexes.length;
     return { report, indexGeneratedAt: index.generatedAt, rtmsGeneratedAt: index.rtmsGeneratedAt, kakaoErrors };
     });
@@ -383,6 +393,18 @@ export const searchStation = onCall({ secrets: [kakaoRestApiKey], timeoutSeconds
     console.warn("[searchStation]", String(e));
     throw new HttpsError("unavailable", "역 검색에 실패했어요. 잠시 후 다시 시도해 주세요.");
   }
+});
+
+/** 희망 동네(시·구·동) 검색 — 단지 색인에 있는 지역만. 외부 API 호출 없음. */
+let areaCache: { generatedAt: string; options: AreaOption[] } | null = null;
+export const searchArea = onCall({ timeoutSeconds: 30, memory: "1GiB" }, async (request) => {
+  const query = String((request.data as { query?: string })?.query ?? "").trim();
+  if (query.length < 1 || query.length > 30) throw new HttpsError("invalid-argument", "동네 이름을 1~30자로 입력해 주세요.");
+  const index = await loadComplexIndex();
+  if (areaCache?.generatedAt !== index.generatedAt) {
+    areaCache = { generatedAt: index.generatedAt, options: buildAreaOptions(index.complexes, MIN_HOUSEHOLDS) };
+  }
+  return { areas: searchAreas(areaCache!.options, query) };
 });
 
 const adminDashboardKey = defineSecret("ADMIN_DASHBOARD_KEY");

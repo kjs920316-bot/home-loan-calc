@@ -42,11 +42,58 @@ function FundingTable({ f }: { f: FundingAtPrice }) {
             {ok ? "현금+주담대로 충분" : "부족분"}
           </td>
           <td className={`py-1.5 text-right text-base font-bold ${ok ? "text-emerald-700" : "text-amber-700"}`}>
-            {ok ? "0" : eok(f.shortfallWon)}
+            {ok ? "0" : f.shortfallWon < 1_000_000 ? "100만원 미만" : eok(f.shortfallWon)}
           </td>
         </tr>
       </tbody>
     </table>
+  );
+}
+
+function man(won: number): string {
+  return `${Math.round(won / 10_000).toLocaleString("ko-KR")}만원`;
+}
+
+/** 주담대를 받았을 때 매달 갚을 돈 — 원리금균등·원금균등 비교 */
+function RepaymentTable({ f }: { f: FundingAtPrice }) {
+  const r = f.repayment;
+  if (!r) return null;
+  return (
+    <div className="mt-3 border-t border-slate-200 pt-2">
+      <div className="text-xs font-semibold text-slate-600">
+        주담대 {eok(f.mortgageWon)} 매달 갚을 돈
+        <span className="ml-1 font-normal text-slate-400">
+          {r.years}년 · 연 {r.ratePercent}%
+        </span>
+      </div>
+      <table className="mt-1 w-full text-sm">
+        <thead className="text-xs text-slate-400">
+          <tr>
+            <th className="py-1 text-left font-normal">갚는 방식</th>
+            <th className="py-1 text-right font-normal">월 상환액</th>
+            <th className="py-1 text-right font-normal">총이자</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          <tr>
+            <td className="py-1.5 text-slate-500">원리금균등</td>
+            <td className="py-1.5 text-right font-semibold text-slate-800">
+              {man(r.equalPIWon)}
+              <div className="text-xs font-normal text-slate-400">매달 같음</div>
+            </td>
+            <td className="py-1.5 text-right align-top text-slate-600">{eok(r.equalPITotalInterestWon)}</td>
+          </tr>
+          <tr>
+            <td className="py-1.5 text-slate-500">원금균등</td>
+            <td className="py-1.5 text-right font-semibold text-slate-800">
+              첫 달 {man(r.equalPrincipalFirstWon)}
+              <div className="text-xs font-normal text-slate-400">매달 줄어 마지막 달 {man(r.equalPrincipalLastWon)}</div>
+            </td>
+            <td className="py-1.5 text-right align-top text-slate-600">{eok(r.equalPrincipalTotalInterestWon)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -110,7 +157,10 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
 
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="text-xs text-slate-400">{c.dongLabel}</div>
+      <div className="text-xs text-slate-400">
+        {c.dongLabel}
+        {c.inPreferredArea && <span className="ml-1.5 rounded-full bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">희망 동네</span>}
+      </div>
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-base font-bold text-[#10182c]">{c.name}</h3>
         <span className="shrink-0 text-base font-bold text-blue-700">{eok(c.price.priceWon)}</span>
@@ -129,6 +179,7 @@ function ComplexCard({ c, baseYear }: { c: ReportComplex; baseYear: number }) {
       <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2">
         <div className="text-xs font-semibold text-slate-600">자금 계산표</div>
         <FundingTable f={c.funding} />
+        <RepaymentTable f={c.funding} />
       </div>
 
       <MetricRows rows={rows} />
@@ -205,12 +256,14 @@ export default function PremiumReportView({ report }: { report: PremiumReport })
             </li>
           ))}
         </ol>
+        {report.areaNotice && <p className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900">{report.areaNotice}</p>}
         {report.ageNotice && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{report.ageNotice}</p>}
       </section>
 
       <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
         단지를 고른 기준: {report.scoreShares.map((x) => `${x.label} ${x.percent}%`).join(" · ")}. 자금 사정은 점수에 넣지
-        않고 아래처럼 나눠 보여드려요. 묶음 안에서는 낮은 가격부터이고, 추천 순위가 아니에요.
+        않고 아래처럼 나눠 보여드려요. 묶음 안에서는 {report.areaNotice ? "희망 동네 먼저, 그다음 " : ""}낮은 가격부터이고, 추천 순위가 아니에요. 한 동네에
+        몰리지 않게 같은 동은 최대 3곳까지만 보여드려요(그 동을 직접 고른 경우는 제외).
       </p>
       <FundingGroup
         title="지금 자금으로 가능"

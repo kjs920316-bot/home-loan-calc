@@ -30,6 +30,8 @@ export interface ReportComplex {
   name: string;
   /** "남양주시 다산동"처럼 시군구 + 법정동 */
   dongLabel: string;
+  /** 사용자가 고른 희망 동네 안에 있는 단지 */
+  inPreferredArea: boolean;
   households: number;
   buildYear: number;
   /** 이 리포트에서 기준으로 본 전용면적(㎡) */
@@ -106,6 +108,8 @@ export interface PremiumReport {
   funnel: { label: string; count: number }[];
   /** 준공 조건 때문에 결과가 적을 때 안내. 없으면 null */
   ageNotice: string | null;
+  /** 희망 동네에서 몇 곳이 나왔는지, 없으면 어느 조건에서 빠졌는지. 희망 동네를 안 골랐으면 null */
+  areaNotice: string | null;
   caveats: string[];
   sources: string[];
 }

@@ -6,6 +6,7 @@
  *  3. 점수(2026-12-21 개편): 학원(반경 3km)·가격흐름은 후보 안 백분위, 통근은 15분 구간·손바뀜은 회전율 2%p 구간 점수. 비중은 metricShares
  *  4. "지금 자금으로 가능"/"추가 자금 필요" 두 묶음으로 나누고, 직장 입력 시 묶음마다 예상 점수 높은 순으로
  *     카카오 실시간 조회(합쳐서 호출 상한) → 통근 한도 초과 제외 → 실제 통근시간으로 다시 점수
+ *     희망 동네가 있으면 그 동네 단지를 먼저 조회·표시하고, 남는 자리를 다른 동네로 채운다(거르는 조건 아님)
  *  5. 묶음마다 상위 GROUP_SIZE곳(순위 없이 가격순 표시) + 단지별 자금 계산표
  *
  * 카카오 통근시간은 화면 숫자로만 쓰고 저장·AI 입력 금지(데브톡 FAQ 2026-12-16).
@@ -14,7 +15,8 @@
 
 import { formatEokwon, formatKoreanWon } from "../money";
 import { haversineDistanceMeters } from "../geo/haversine";
-import { getRegion } from "../regulations";
+import { MARKET_MORTGAGE_RATE, getRegion } from "../regulations";
+import { inArea } from "./area";
 import { computeFundingAtPrice, explainMortgageLimit, type FundingAtPrice } from "./funding";
 import type { ComplexIndexEntry } from "./complexIndex";
 import { areaPrice, type AreaPrice } from "../rtms/batch";
@@ -31,12 +33,17 @@ export const MAX_COMMUTE_CALLS = 20;
  * 드물다는 가정(추정 — 실측 8건에서 판교→강남 16분·약 17km가 최고 속도). 이보다 멀면 조회하지 않음.
  */
 export const STRAIGHT_KM_PER_MINUTE = 0.6;
+/** 묶음별 카카오 조회 중 희망 동네가 먼저 쓰는 몫 — 전부 쓰면 희망 동네가 다 멀 때 보여줄 곳이 없어진다 */
+export const PREFERRED_CALL_SHARE = 0.7;
+/** 리포트 전체에서 한 법정동의 단지는 최대 3곳(사용자 결정 2026-12-21). 희망 동네로 그 동을 직접 고르면 제한하지 않는다 */
+export const MAX_PER_DONG = 3;
 
 
 export const REPORT_CAVEATS = [
   "과거에 완료된 실거래 통계이며, 특정 매물을 소개하거나 앞으로의 가격을 예측하지 않습니다.",
   "대출 한도는 실거래가로 계산했습니다. 은행은 KB시세로 판단하므로, 특히 15억·25억 경계 근처 단지는 실제 한도가 다를 수 있습니다.",
-  "주담대는 1금융권 DSR 40%, 금리 4.5%+스트레스 금리, 30년, 방공제 적용(모기지보험 미가입) 기준 추정치입니다. 실제 한도는 은행 심사로 정해집니다.",
+  `주담대는 1금융권 DSR 40%, 금리 ${MARKET_MORTGAGE_RATE.percent}%+스트레스 금리, 30년, 방공제 적용(모기지보험 미가입) 기준 추정치입니다. 실제 한도는 은행 심사로 정해집니다.`,
+  `월 상환액은 ${MARKET_MORTGAGE_RATE.monthLabel} 은행 신규 주담대 평균금리 연 ${MARKET_MORTGAGE_RATE.percent}%(한국은행)가 30년 동안 그대로라고 보고 계산했습니다. 실제 금리는 개인·상품마다 다르고, 변동금리면 바뀝니다.`,
   "부족분에는 신용대출이 아직 반영되지 않았습니다. 신용대출도 DSR에 포함되므로 주담대를 많이 받을수록 신용대출 여유는 줄어듭니다.",
   "표시 가격은 같은 단지·같은 평형의 최근 3개월 실거래를 박스플롯(사분위 범위 1.5배) 기준으로 극단값을 뺀 뒤, 최근 달 40%·나머지 두 달 30%씩 가중평균한 값입니다. 신고 지연 때문에 가장 최근 달은 약 두 달 전입니다.",
   "가격흐름은 단지가 아니라 동네(법정동) 값입니다. 같은 단지·같은 평형끼리 비교한 변화율의 동네 중앙값이며, 표본이 적으면 시군구 값과 섞습니다.",
@@ -52,6 +59,7 @@ export const REPORT_SOURCES = [
   "NEIS 학원교습소정보",
   "행정안전부 도로명주소(위치정보요약DB)",
   "카카오맵 대중교통 경로",
+  "한국은행 예금은행 대출금리(신규취급액 기준)",
 ];
 
 export interface Workplace {
@@ -91,6 +99,8 @@ interface Candidate {
   /** 0~100. 학원·가격흐름은 후보 안 백분위, 통근(조회 전엔 직선거리 추정)·손바뀜은 구간 점수 */
   pct: { academy: number | null; turnover: number; trend: number | null; commute: number | null };
   funding: FundingAtPrice;
+  /** 희망 동네 안인지 */
+  preferred: boolean;
   commute?: CommuteResult;
 }
 
@@ -207,6 +217,10 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   const { answers, workplace, commuteLimitMinutes } = input;
   const now = input.now ?? new Date();
   const range = AREA_BAND_RANGE[answers.areaBand];
+  const areas = answers.preferredAreas ?? [];
+  // 희망 동네 단지가 단계마다 몇 곳 남았는지 — 결과가 없을 때 이유를 알려주려고 센다
+  const prefLeft: { count: number; lost: string }[] = [];
+  const countPref = (list: Candidate[], lost: string) => prefLeft.push({ count: list.filter((p) => p.preferred).length, lost });
   const funnel: PremiumReport["funnel"] = [{ label: "서울·경기·인천 단지(세대수 확인)", count: index.length }];
 
   // 1. 가격대 × 면적
@@ -226,20 +240,26 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       score: 0,
       pct: { academy: null, turnover: 0, trend: null, commute: null },
       funding: computeFundingAtPrice(cell.price.priceWon, answers, c.regionCode),
+      preferred: areas.some((a) => inArea(c, a)),
     });
   }
   funnel.push({ label: "희망 가격대·평형", count: priced.length });
+  countPref(priced, "이 가격대·평형으로 최근 거래된 단지가 없어요");
 
   // 2. 500세대 이상
   const bigAll = priced.filter((p) => p.c.households >= MIN_HOUSEHOLDS);
   funnel.push({ label: `${MIN_HOUSEHOLDS}세대 이상`, count: bigAll.length });
+  countPref(bigAll, `가격은 맞지만 ${MIN_HOUSEHOLDS}세대 이상인 단지가 없어요`);
 
   // 2-1. 준공 연한(고른 경우만). 준공연도를 모르는 단지는 조건을 확인할 수 없어 뺀다
   const maxAge = answers.maxAgeYears;
   const big = maxAge === null ? bigAll : bigAll.filter((p) => withinAge(p.c.buildYear, maxAge, now));
   const tooOld = maxAge === null ? [] : bigAll.filter((p) => !big.includes(p));
   let olderReachable = tooOld.length;
-  if (maxAge !== null) funnel.push({ label: `준공 ${maxAge}년 이내`, count: big.length });
+  if (maxAge !== null) {
+    funnel.push({ label: `준공 ${maxAge}년 이내`, count: big.length });
+    countPref(big, `준공 ${maxAge}년 이내인 단지가 없어요`);
+  }
 
   // 3. 점수(후보 안 백분위)
   const turnovers = big.map((p) => p.turnover).sort((a, b) => a - b);
@@ -257,6 +277,34 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   // 4. 자금 묶음 + 통근
   // 구간 점수라 동점이 생길 수 있음 → 손바뀜률이 높은 쪽 먼저
   const byScore = (a: Candidate, b: Candidate) => b.score - a.score || b.turnover - a.turnover;
+  /** 희망 동네 먼저, 그 안에서는 점수순 */
+  const byPreferred = (a: Candidate, b: Candidate) => Number(b.preferred) - Number(a.preferred) || byScore(a, b);
+  const dongOf = (p: Candidate) => `${p.c.sggCd}|${p.c.umdNm}`;
+  const dongFree = (p: Candidate) => areas.some((a) => a.umdNm !== null && inArea(p.c, a));
+  /** 순서를 지키며 동별 cap까지만 통과. used를 넘기면 여러 묶음에 걸쳐 센다 */
+  const capByDong = (list: Candidate[], cap: number, used = new Map<string, number>(), limit = Infinity) => {
+    const out: Candidate[] = [];
+    for (const p of list) {
+      if (out.length >= limit) break;
+      const n = used.get(dongOf(p)) ?? 0;
+      if (!dongFree(p) && n >= cap) continue;
+      used.set(dongOf(p), n + 1);
+      out.push(p);
+    }
+    return out;
+  };
+  /** 한 동이 조회를 다 쓰지 않게 동별 표시 상한+1곳까지 먼저, 넘치는 곳은 뒤로 */
+  const spread = (list: Candidate[]) => {
+    const first = new Set(capByDong(list, MAX_PER_DONG + 1));
+    return [...first, ...list.filter((p) => !first.has(p))];
+  };
+  /** 조회할 n곳: 희망 동네가 정해진 몫까지 먼저, 나머지는 다른 동네. 어느 쪽이든 모자라면 다른 쪽이 채운다 */
+  const pickTargets = (pool: Candidate[], n: number) => {
+    const pref = spread(pool.filter((p) => p.preferred).sort(byScore));
+    const rest = spread(pool.filter((p) => !p.preferred).sort(byScore));
+    const k = Math.min(pref.length, Math.max(Math.ceil(n * PREFERRED_CALL_SHARE), n - rest.length));
+    return [...pref.slice(0, k), ...rest.slice(0, n - k)];
+  };
   const split = (list: Candidate[]) => [list.filter((p) => p.funding.shortfallWon <= 0), list.filter((p) => p.funding.shortfallWon > 0)];
   let pools: Candidate[][];
   if (workplace && commuteLimitMinutes) {
@@ -272,12 +320,13 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       (p) => p.c.lat !== null && p.c.lng !== null && haversineDistanceMeters({ lat: p.c.lat, lng: p.c.lng }, workplace) / 1000 <= maxKm
     ).length;
     funnel.push({ label: `직선 ${Math.round(maxKm)}km 이내`, count: near.length });
+    countPref(near, `직장에서 직선 ${Math.round(maxKm)}km 안에 있는 단지가 없어요`);
     pools = split(near);
     // 묶음마다 절반씩, 한쪽 후보가 모자라면 남는 만큼 다른 쪽에
     const half = MAX_COMMUTE_CALLS / 2;
     const n0 = Math.min(pools[0].length, Math.max(half, MAX_COMMUTE_CALLS - pools[1].length));
     const n1 = Math.min(pools[1].length, MAX_COMMUTE_CALLS - n0);
-    const targets = [...pools[0].sort(byScore).slice(0, n0), ...pools[1].sort(byScore).slice(0, n1)];
+    const targets = [...pickTargets(pools[0], n0), ...pickTargets(pools[1], n1)];
     for (let i = 0; i < targets.length; i += 4) {
       await Promise.all(
         targets.slice(i, i + 4).map(async (p) => {
@@ -291,6 +340,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       p.score = scoreOf(tags, p.pct, input.shareRule);
     }
     funnel.push({ label: `통근 ${commuteLimitMinutes}분 이내(예상 점수 높은 ${targets.length}곳 조회)`, count: passed.length });
+    countPref(passed, `조회한 단지 중 통근 ${commuteLimitMinutes}분 안에 드는 곳이 없어요`);
     const candidateCounts = [pools[0].length, pools[1].length];
     pools = split(passed);
     return build(pools, candidateCounts);
@@ -301,7 +351,8 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
 
   function build(groups: Candidate[][], candidateCounts: number[]): PremiumReport {
     // 5. 묶음마다 상위 GROUP_SIZE곳, 묶음 안에서는 순위 대신 가격순
-    const group = groups.flatMap((g) => [...g].sort(byScore).slice(0, GROUP_SIZE).sort((a, b) => a.priceWon - b.priceWon));
+    const usedDong = new Map<string, number>();
+    const group = groups.flatMap((g) => capByDong([...g].sort(byPreferred), MAX_PER_DONG, usedDong, GROUP_SIZE).sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.priceWon - b.priceWon));
     funnel.push({ label: "상위 그룹", count: group.length });
     const shares = metricShares(tags, workplace && commuteLimitMinutes ? ["academy", "commute", "turnover", "trend"] : ["academy", "turnover", "trend"], input.shareRule);
     return {
@@ -320,9 +371,20 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       maxAge !== null && group.length < GROUP_SIZE && olderReachable > 0
         ? `준공 ${maxAge}년 이내 조건 때문에 결과가 적어요. 조건을 넓히면 같은 가격대·평형의 후보가 ${olderReachable}곳 더 있어요${workplace ? "(통근시간 확인 전)" : ""}.`
         : null,
+    areaNotice: areaNotice(group),
     caveats: REPORT_CAVEATS,
     sources: REPORT_SOURCES,
     };
+  }
+
+  function areaNotice(group: Candidate[]): string | null {
+    if (areas.length === 0) return null;
+    const name = areas.map((a) => a.label).join(", ");
+    const found = group.filter((p) => p.preferred).length;
+    const others = group.length - found;
+    const rest = others > 0 ? (found > 0 ? ` 나머지 ${others}곳은 조건이 맞는 다른 동네예요.` : ` 대신 조건이 맞는 다른 동네 ${others}곳을 보여드려요.`) : "";
+    if (found > 0) return `희망 동네(${name})에서 ${found}곳을 찾았어요.${rest}`;
+    return `희망 동네(${name})에는 ${prefLeft.find((x) => x.count === 0)?.lost ?? "조건에 맞는 단지가 없어요"}.${rest}`;
   }
 }
 
@@ -373,6 +435,7 @@ function toReportComplex(p: Candidate, workplace: Workplace | null, now: Date): 
   return {
     name: c.name,
     dongLabel: `${c.sggNm} ${c.umdNm} (${c.regulated ? "규제" : "비규제"})`,
+    inPreferredArea: p.preferred,
     households: c.households,
     buildYear: c.buildYear ?? 0,
     exclusiveAreaM2: p.areaM2,
@@ -420,6 +483,7 @@ function inputSummary(a: PremiumAnswers, workplace: Workplace | null): string {
     `세전 연소득 ${formatKoreanWon(a.annualGrossIncomeWon)}`,
     housing,
     workplace ? `직장 ${workplace.label}` : "출퇴근 조건 없음",
+    a.preferredAreas?.length ? `희망 동네 ${a.preferredAreas.map((x) => x.label).join(", ")}` : "",
     a.areaBand === "any" ? "평형 상관없음" : AREA_BAND_LABEL[a.areaBand],
     a.maxAgeYears === null ? "" : `준공 ${a.maxAgeYears}년 이내`,
   ]

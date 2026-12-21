@@ -5,6 +5,7 @@
 
 import type { PremiumReport } from "./reportTypes";
 import type { PremiumAnswers } from "./types";
+import type { AreaOption } from "./area";
 import type { StationOption } from "../transit/kakaoLocal";
 
 const FUNCTIONS_BASE = "https://us-central1-home-loan-calc-j1.cloudfunctions.net";
@@ -25,6 +26,11 @@ async function callFunction<T>(name: string, data: unknown): Promise<T> {
 export async function searchStations(query: string): Promise<StationOption[]> {
   const r = await callFunction<{ stations: StationOption[] }>("searchStation", { query });
   return r.stations;
+}
+
+export async function searchAreaOptions(query: string): Promise<AreaOption[]> {
+  const r = await callFunction<{ areas: AreaOption[] }>("searchArea", { query });
+  return r.areas;
 }
 
 export async function requestPremiumReport(answers: PremiumAnswers): Promise<PremiumReport> {

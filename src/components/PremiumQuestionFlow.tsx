@@ -16,16 +16,18 @@ import {
   AREA_BAND_LABEL,
   AreaBand,
   MAX_AGE_CHOICES,
+  MAX_PREFERRED_AREAS,
 } from "@/lib/premium/types";
 import MoneyInput from "./MoneyInput";
 import StepShell from "./ui/StepShell";
 import OptionButton from "./ui/OptionButton";
 import StationSearch from "./premium/StationSearch";
+import AreaSearch from "./premium/AreaSearch";
 import PremiumReportScreen from "./premium/PremiumReportScreen";
 import { requestPremiumReport } from "@/lib/premium/api";
 import type { PremiumReport } from "@/lib/premium/reportTypes";
 
-type StepKind = "priority" | "workplace" | "intent" | "housing" | "cash" | "income" | "price" | "structure" | "age";
+type StepKind = "priority" | "workplace" | "area" | "intent" | "housing" | "cash" | "income" | "price" | "structure" | "age";
 
 type HousingChoice = { label: string; housingStatus: HousingStatus; firstTimeBuyer: boolean };
 
@@ -37,7 +39,7 @@ const HOUSING_CHOICES: HousingChoice[] = [
 ];
 
 // 직장 역은 모두에게 받는다(사용자 결정 2026-12-20) — 통근은 가중치가 아니라 필터라서. 재택 등은 "상관없음" 선택.
-const STEPS: StepKind[] = ["priority", "workplace", "intent", "housing", "cash", "income", "price", "structure", "age"];
+const STEPS: StepKind[] = ["priority", "workplace", "area", "intent", "housing", "cash", "income", "price", "structure", "age"];
 
 function togglePriorityTag(current: PriorityTag[], tag: PriorityTag): PriorityTag[] {
   if (current.includes(tag)) return current.filter((t) => t !== tag);
@@ -140,6 +142,9 @@ export default function PremiumQuestionFlow() {
               {answers.commuteNotNeeded
                 ? "출퇴근 상관없음"
                 : `${answers.workplaceStation?.name ?? "선택 안 함"} (통근 ${answers.commuteLimitMinutes}분 이내)`}
+            </li>
+            <li>
+              희망 동네: {answers.preferredAreas.length > 0 ? answers.preferredAreas.map((a) => a.label).join(", ") : "없음(조건으로 찾기)"}
             </li>
             <li>거래 목적: {answers.intent === "liveIn" ? "실입주" : "갭투자"}</li>
             <li>
@@ -266,6 +271,33 @@ export default function PremiumQuestionFlow() {
           <p className="text-xs text-slate-400">
             단지에서 이 역까지 대중교통 시간을 실시간으로 조회해, 고른 시간 안에 닿는 단지만 남겨요.
             출퇴근 혼잡은 반영되지 않아요.
+          </p>
+        </StepShell>
+      );
+
+    case "area":
+      return (
+        <StepShell
+          key={clampedStep}
+          step={clampedStep + 1}
+          totalSteps={totalSteps}
+          title="살고 싶은 동네가 있나요?"
+          onBack={back}
+          onNext={next}
+        >
+          <OptionButton
+            selected={answers.preferredAreas.length === 0}
+            onClick={() => setAnswers({ ...answers, preferredAreas: [] })}
+          >
+            없어요 / 잘 모르겠어요 (조건에 맞는 동네를 찾아주세요)
+          </OptionButton>
+          <p className="text-sm text-slate-600">있다면 시·구·동 이름으로 찾아 고르세요. (최대 {MAX_PREFERRED_AREAS}곳)</p>
+          <AreaSearch
+            value={answers.preferredAreas}
+            onChange={(preferredAreas) => setAnswers({ ...answers, preferredAreas })}
+          />
+          <p className="text-xs text-slate-400">
+            고른 동네의 단지를 먼저 보여드리고, 자리가 남으면 조건이 맞는 다른 동네도 함께 보여드려요.
           </p>
         </StepShell>
       );

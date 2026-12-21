@@ -251,6 +251,13 @@ export function getStressDsrAddonPercent(regulated: boolean): number {
 }
 
 export const DEFAULT_INTEREST_RATE_PERCENT = 4.5;
+
+/**
+ * 시중 평균 주담대 금리 — 유료 리포트의 월 상환액·DSR 한도 계산에 쓴다.
+ * 출처: 한국은행 ECOS 121Y006 "예금은행 대출금리(신규취급액 기준)" 주택담보대출(BECBLA0302), 2026-12-21 확인
+ * (8월 4.66 → 9월 4.88 → 10월 4.98). 매달 25일쯤 다음 달 값이 나오므로 그때 고칠 것.
+ */
+export const MARKET_MORTGAGE_RATE = { percent: 4.98, monthLabel: "2026년 10월" };
 export const DEFAULT_LOAN_YEARS = 30;
 
 /**

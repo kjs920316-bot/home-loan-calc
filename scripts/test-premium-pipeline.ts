@@ -6,6 +6,9 @@ import {
 } from "../src/lib/premium/complexIndex";
 import { makeRadiusCounter } from "../src/lib/academy/radius";
 import { turnoverPercent, turnoverScore, GROUP_SIZE, MAX_COMMUTE_CALLS, commuteScore, metricShares, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
+import { buildAreaOptions, inArea, searchAreas } from "../src/lib/premium/area";
+import { computeMonthlyRepayment } from "../src/lib/premium/funding";
+import { MARKET_MORTGAGE_RATE } from "../src/lib/regulations";
 import { DEFAULT_PREMIUM_ANSWERS, type PremiumAnswers } from "../src/lib/premium/types";
 
 let fail = 0;
@@ -145,9 +148,62 @@ const index: ComplexIndexEntry[] = [
   const ageAny = await runAge(null);
   check("상관없음이면 거르지 않음", ageAny.complexes.length === 3 && ageAny.ageNotice === null);
 
+  // 월 상환액: 표준 공식과 비교
+  const L = 300_000_000;
+  const mr = MARKET_MORTGAGE_RATE.percent / 1200;
+  const rep = computeMonthlyRepayment(L)!;
+  check("원리금균등 = 공식", Math.abs(rep.equalPIWon - (L * mr) / (1 - Math.pow(1 + mr, -360))) < 2, `${rep.equalPIWon}`);
+  check("원금균등 첫 달·마지막 달·총이자 = 공식", Math.abs(rep.equalPrincipalFirstWon - (L / 360 + L * mr)) < 2 && Math.abs(rep.equalPrincipalLastWon - (L / 360) * (1 + mr)) < 2 && Math.abs(rep.equalPrincipalTotalInterestWon - (L * mr * 361) / 2) < 2, `${rep.equalPrincipalFirstWon} → ${rep.equalPrincipalLastWon}`);
+  check("대출 0이면 상환표 없음", computeMonthlyRepayment(0) === null);
+
+  // 희망 동네
+  const places = [
+    { sggCd: "11350", sggNm: "노원구", umdNm: "상계동", households: 900 },
+    { sggCd: "11350", sggNm: "노원구", umdNm: "중계동", households: 300 },
+    { sggCd: "41135", sggNm: "성남시 분당구", umdNm: "정자동", households: 700 },
+    { sggCd: "41111", sggNm: "수원시 장안구", umdNm: "정자동", households: 700 },
+  ];
+  const opts = buildAreaOptions(places, 500);
+  const find = (q: string) => searchAreas(opts, q).map((o) => o.label);
+  check("구 검색 → 구 먼저, 하위 동 다음", find("노원").join() === "서울 노원구,서울 노원구 상계동,서울 노원구 중계동", find("노원").join());
+  check("같은 이름 동은 둘 다", find("정자동").length === 2);
+  check("시+동으로 좁히기", find("성남 정자동").join() === "경기 성남시 분당구 정자동");
+  check("구가 있는 시 전체도 고를 수 있음", find("성남시")[0] === "경기 성남시" && inArea(places[2], opts.find((o) => o.label === "경기 성남시")!) && !inArea(places[3], opts.find((o) => o.label === "경기 성남시")!));
+  check("500세대 이상만 셈", opts.find((o) => o.label === "서울 노원구")!.bigComplexes === 1);
+  const nowon = { label: "서울 노원구", sido: "11", sggNm: "노원구", umdNm: null };
+  const gangnam = { lat: 37.4979, lng: 127.0276, label: "강남역" };
+  const mix = [
+    ...Array.from({ length: 30 }, (_, i) => cx({ aptSeq: `P${i}`, umdNm: `가${i % 6}동`, sggCd: "11350", sggNm: "노원구", regionCode: "seoul-nowon", regulated: true, lat: 37.62 + i * 0.0001, academy: { count: 1, topPercent: 90 } })),
+    ...Array.from({ length: 30 }, (_, i) => cx({ aptSeq: `Q${i}`, umdNm: `나${i % 6}동`, sggCd: "11290", sggNm: "성북구", regionCode: "seoul-seongbuk", regulated: true, lat: 37.6 + i * 0.0001 })),
+  ];
+  const runMix = async (prefMinutes: number, idx = mix, extra: Partial<PremiumAnswers> = {}) => {
+    let calls2 = 0;
+    const rep2 = await runPremiumPipeline(idx, { answers: { ...answers, preferredAreas: [nowon], ...extra }, workplace: gangnam, commuteLimitMinutes: 60, getCommute: async (f) => (calls2++, { minutes: f.lat >= 37.62 ? prefMinutes : 40, transfers: 0 }) });
+    return { rep: rep2, calls2 };
+  };
+  const m1 = await runMix(50);
+  check("희망 동네가 점수 낮아도 먼저", m1.rep.complexes.length === GROUP_SIZE && m1.rep.complexes.every((c) => c.inPreferredArea) && m1.calls2 === MAX_COMMUTE_CALLS, m1.rep.areaNotice ?? "");
+  const m2 = await runMix(90);
+  check("희망 동네가 다 멀면 다른 동네 + 이유 안내", m2.rep.complexes.length === GROUP_SIZE && m2.rep.areaNotice!.includes("통근 60분") && m2.rep.areaNotice!.includes("다른 동네 5곳"), m2.rep.areaNotice ?? "");
+  const m3 = await runMix(50, [...mix.slice(0, 2), ...mix.slice(30)]);
+  check("희망 동네가 모자라면 다른 동네로 채움", m3.rep.complexes.slice(0, 2).every((c) => c.inPreferredArea) && m3.rep.complexes.length === 5 && m3.calls2 === MAX_COMMUTE_CALLS, m3.rep.areaNotice ?? "");
+  const m4 = await runMix(50, mix.map((c, i) => (i < 30 ? { ...c, households: 200 } : c)));
+  check("소규모 단지뿐이면 이유 안내", m4.rep.areaNotice!.includes("500세대"), m4.rep.areaNotice ?? "");
+  check("희망 동네 없으면 안내 없음", r.areaNotice === null && r.complexes.every((c) => !c.inPreferredArea));
+
+  // 한 동 최대 3곳
+  const sanggye = mix.map((c, i) => (i < 30 ? { ...c, umdNm: "상계동" } : c));
+  const m5 = await runMix(50, sanggye);
+  const inDong = m5.rep.complexes.filter((c) => c.dongLabel.includes("상계동")).length;
+  check("구를 골라도 한 동은 최대 3곳, 나머지는 다른 동네", inDong === 3 && m5.rep.complexes.length === GROUP_SIZE, m5.rep.areaNotice ?? "");
+  const m6 = await runMix(50, sanggye, { preferredAreas: [{ ...nowon, label: "서울 노원구 상계동", umdNm: "상계동" }] });
+  check("그 동을 직접 고르면 제한 없음", m6.rep.complexes.filter((c) => c.dongLabel.includes("상계동")).length === GROUP_SIZE);
+  const m7 = await runPremiumPipeline(Array.from({ length: 12 }, (_, i) => cx({ aptSeq: `T${i}`, areas: [{ areaM2: 84, recentMedianWon: i % 2 ? 610_000_000 : 790_000_000, recentCount: 5, priorMedianWon: null, priorCount: 0 }] })), { answers, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }) });
+  check("두 자금 묶음을 합쳐 한 동 3곳", m7.complexes.length === 3, `${m7.complexes.length}`);
+
   // 후보 많을 때: 묶음별 상한, 호출 상한, 한쪽이 모자라면 다른 쪽에 배분
   const many = [
-    ...Array.from({ length: 40 }, (_, i) => cx({ aptSeq: `R${i}`, sggCd: "11350", sggNm: "노원구", regionCode: "seoul-nowon", regulated: true, lat: 37.6 + i * 0.0001 })),
+    ...Array.from({ length: 40 }, (_, i) => cx({ aptSeq: `R${i}`, umdNm: `다${i % 6}동`, sggCd: "11350", sggNm: "노원구", regionCode: "seoul-nowon", regulated: true, lat: 37.6 + i * 0.0001 })),
     ...Array.from({ length: 3 }, (_, i) => cx({ aptSeq: `G${i}`, lat: 37.59 + i * 0.0001 })),
   ];
   let n = 0;

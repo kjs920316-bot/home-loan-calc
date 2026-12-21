@@ -65,17 +65,30 @@ export class KakaoApiError extends Error {
   }
 }
 
-export async function fetchTransitRoute(apiKey: string, from: LngLat, to: LngLat): Promise<KakaoTransitResponse> {
+/** 연결 실패·시간 초과(응답을 못 받은 경우)만 2번까지 다시 시도한다. 카카오가 오류로 답한 경우(한도 초과 등)는 바로 실패. */
+export async function fetchTransitRoute(apiKey: string, from: LngLat, to: LngLat, onAttempt?: () => void): Promise<KakaoTransitResponse> {
   const params = new URLSearchParams({
     start_x: String(from.lng),
     start_y: String(from.lat),
     end_x: String(to.lng),
     end_y: String(to.lat),
   });
-  const res = await fetch(`https://dapi.kakao.com/v2/routing/publictraffic?${params.toString()}`, {
-    headers: { Authorization: `KakaoAK ${apiKey}` },
-  });
-  const text = await res.text();
-  if (!res.ok) throw new KakaoApiError(res.status, text);
-  return JSON.parse(text) as KakaoTransitResponse;
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    let text: string;
+    onAttempt?.();
+    try {
+      res = await fetch(`https://dapi.kakao.com/v2/routing/publictraffic?${params.toString()}`, {
+        headers: { Authorization: `KakaoAK ${apiKey}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      text = await res.text();
+    } catch (e) {
+      if (attempt >= 2) throw e;
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+      continue;
+    }
+    if (!res.ok) throw new KakaoApiError(res.status, text);
+    return JSON.parse(text) as KakaoTransitResponse;
+  }
 }
