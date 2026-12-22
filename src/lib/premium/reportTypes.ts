@@ -3,8 +3,8 @@
  *
  * 원칙:
  *  - 서술보다 숫자: 단지마다 한 줄 요약 + 약점 한 줄, 나머지는 지표 카드.
- *  - 순위(1위, 2위)를 매기지 않는다. 가중치 ±20%에 TOP5가 바뀌는 수준이라
- *    (수치검증반 결과) "조건에 맞는 상위 그룹"으로만 묶어 보여준다.
+ *  - 자금 묶음 안에서 이용자가 고른 우선순위 기준 "적합도 순위"를 매긴다(사용자 결정 2026-12-22).
+ *    가중치 ±20%에 순위가 바뀌는 수준이라(수치검증 2026-12-19) 점수 차가 작으면 "거의 같음"으로 밝힌다.
  *  - 과거 통계만. 가격 전망·"추천"·특정 매물 연결 표현 금지(법률 검증 전제).
  *  - 전세가율·2금융권 기준은 넣지 않는다(사용자 결정 2026-12-20).
  *  - 1차 필터는 사용자가 입력한 매수 희망 가격대(A안). 부족분은 숨기지 않고 단지마다 보여준다.
@@ -45,7 +45,25 @@ export interface ReportComplex {
     /** 박스플롯(IQR) 기준으로 뺀 거래 건수 */
     outlierCount: number;
     method: "weighted3m" | "median6m";
+    /** 가격 계산에 쓴 거래의 최저·최고가. 없으면 null */
+    lowWon: number | null;
+    highWon: number | null;
+    /** 표본 수·가격 흩어짐으로 본 가격 신뢰도(손바뀜과는 별개) */
+    confidence: PriceConfidence;
   };
+
+  /** 자금 묶음 안 적합도 순위(1부터). 희망 동네 단지가 먼저 온다 */
+  rank: number;
+  /** 0~100 적합도 점수(이용자 우선순위 비중) */
+  fitScore: number;
+  /** 바로 위 순위와 점수 차가 작아 사실상 같은 수준 */
+  closeToAbove: boolean;
+  /** 점수에 가장 크게 기여한 조건(최대 2개, 숫자 포함) */
+  reasons: string[];
+  /** 바로 위 순위 단지와 비교(2위부터). 예: "1위보다 통근 8분 더 걸리지만 학원은 40개 많아요" */
+  versusAbove: string | null;
+  /** 월 상환액이 실수령액에서 차지하는 비율. 주담대·소득이 없으면 null */
+  burden: MonthlyBurden | null;
 
   /** 이 단지 중앙가 기준 자금 계산표(주담대·보유현금·부족분) — calc.ts와 같은 로직 */
   funding: FundingAtPrice;
@@ -79,6 +97,19 @@ export interface ReportComplex {
   weaknesses: string[];
 }
 
+export type PriceConfidence = "high" | "medium" | "low";
+
+export interface MonthlyBurden {
+  /** 세전 연소득으로 추정한 월 실수령액 */
+  monthlyNetWon: number;
+  /** 원리금균등 월 상환액 */
+  paymentWon: number;
+  paymentPercent: number;
+  /** 첫 달 이자 */
+  interestWon: number;
+  interestPercent: number;
+}
+
 export interface PremiumReport {
   generatedAt: string;
   /** 입력값 요약(예: "보유현금 3억 · 연소득 7,000만 · 무주택 생애최초") */
@@ -93,7 +124,7 @@ export interface PremiumReport {
   fundingOverviews: FundingOverview[];
   /** 통근 필터 기준(분). 직장 미입력이면 null */
   commuteLimitMinutes: number | null;
-  /** 희망 가격대 + 필터 통과. "지금 자금으로 가능"(부족분 0)이 먼저, 그다음 "추가 자금 필요". 묶음 안은 가격순 */
+  /** 희망 가격대 + 필터 통과. "지금 자금으로 가능"(부족분 0)이 먼저, 그다음 "추가 자금 필요". 묶음 안은 적합도 순위순 */
   complexes: ReportComplex[];
   /** 통근 조회 전 후보 수(자금 묶음별) */
   candidateCounts: { affordable: number; needsExtra: number };

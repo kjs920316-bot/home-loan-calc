@@ -2,7 +2,7 @@
 
 import { formatEokwon, formatShortWon } from "@/lib/money";
 import type { FundingAtPrice } from "@/lib/premium/funding";
-import type { FundingOverview, PremiumReport, ReportComplex } from "@/lib/premium/reportTypes";
+import type { FundingOverview, PremiumReport, PriceConfidence, ReportComplex } from "@/lib/premium/reportTypes";
 import { areaText } from "@/lib/premium/types";
 
 /** 집값 + 부대비용 = 주담대 + 보유현금 + 부족분 을 한 표로 */
@@ -21,7 +21,10 @@ function FundingTable({ f }: { f: FundingAtPrice }) {
           </td>
         </tr>
         <tr>
-          <td className="py-1.5 text-slate-500">주담대</td>
+          <td className="py-1.5 text-slate-500">
+            주담대
+            <div className="text-[11px] text-slate-400">실거래가 기준 추정 · 은행 감정가가 낮으면 줄어요</div>
+          </td>
           <td className="py-1.5 text-right font-semibold text-slate-800">− {formatShortWon(f.mortgageWon)}</td>
         </tr>
         <tr>
@@ -57,13 +60,13 @@ function RepaymentTable({ f }: { f: FundingAtPrice }) {
   const r = f.repayment;
   if (!r) return null;
   return (
-    <div className="mt-3 border-t border-slate-200 pt-2">
-      <div className="text-xs font-semibold text-slate-600">
-        주담대 {formatShortWon(f.mortgageWon)} 매달 갚을 돈
+    <details className="mt-3 border-t border-slate-200 pt-2">
+      <summary className="cursor-pointer text-xs font-semibold text-slate-600">
+        주담대 {formatShortWon(f.mortgageWon)} 갚는 방식별 비교
         <span className="ml-1 font-normal text-slate-400">
           {r.years}년 · 연 {r.ratePercent}%
         </span>
-      </div>
+      </summary>
       <table className="mt-1 w-full text-sm">
         <thead className="text-xs text-slate-400">
           <tr>
@@ -89,6 +92,118 @@ function RepaymentTable({ f }: { f: FundingAtPrice }) {
             </td>
             <td className="py-1.5 text-right align-top text-slate-600">{formatShortWon(r.equalPrincipalTotalInterestWon)}</td>
           </tr>
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
+/** 월 상환액이 실수령액에서 차지하는 비율 */
+function BurdenRow({ c }: { c: ReportComplex }) {
+  const b = c.burden;
+  if (!b) return null;
+  return (
+    <div className="mt-2 border-t border-slate-200 pt-2 text-sm">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-slate-500">월 상환액(원리금균등)</span>
+        <span className="font-semibold text-slate-800">
+          {man(b.paymentWon)} <span className="text-xs font-normal text-slate-500">실수령의 {b.paymentPercent}%</span>
+        </span>
+      </div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-slate-500">그중 이자(첫 달)</span>
+        <span className="font-semibold text-slate-800">
+          {man(b.interestWon)} <span className="text-xs font-normal text-slate-500">실수령의 {b.interestPercent}%</span>
+        </span>
+      </div>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        실수령 월 {man(b.monthlyNetWon)}은 세전 연소득으로 추정한 값 · 다른 대출 상환액은 빠져 있어요
+      </p>
+    </div>
+  );
+}
+
+const CONFIDENCE: Record<PriceConfidence, { label: string; tone: string }> = {
+  high: { label: "가격 신뢰도 높음", tone: "bg-emerald-50 text-emerald-700" },
+  medium: { label: "가격 신뢰도 보통", tone: "bg-slate-100 text-slate-600" },
+  low: { label: "가격 신뢰도 낮음", tone: "bg-amber-50 text-amber-800" },
+};
+
+function priceRange(p: ReportComplex["price"]): string | null {
+  if (p.confidence === "high" || p.lowWon == null || p.highWon == null || p.lowWon === p.highWon) return null;
+  return `실거래 ${formatShortWon(p.lowWon)}~${formatShortWon(p.highWon)}`;
+}
+
+function ConfidenceTag({ p }: { p: ReportComplex["price"] }) {
+  if (!p.confidence) return null;
+  const c = CONFIDENCE[p.confidence];
+  return <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${c.tone}`}>{c.label}</span>;
+}
+
+function RankBadge({ c }: { c: ReportComplex }) {
+  if (!c.rank) return null;
+  return <span className="mr-1 rounded-md bg-[#10182c] px-1.5 py-0.5 text-[11px] font-bold text-white">{c.rank}위</span>;
+}
+
+/** 상위 3곳을 한 화면에서 비교 */
+function CompareTable({ list }: { list: ReportComplex[] }) {
+  if (list.length < 2) return null;
+  const rows: { label: string; cell: (c: ReportComplex) => React.ReactNode }[] = [
+    {
+      label: "가격",
+      cell: (c) => (
+        <>
+          <div className="font-bold text-blue-700">{formatShortWon(c.price.priceWon)}</div>
+          {c.price.confidence && <div className="text-[11px] text-slate-400">신뢰도 {CONFIDENCE[c.price.confidence].label.slice(-2)} · {c.price.dealCount}건</div>}
+        </>
+      ),
+    },
+    {
+      label: "부족 자금",
+      cell: (c) =>
+        c.funding.shortfallWon > 0 ? <span className="font-semibold text-amber-700">{formatShortWon(c.funding.shortfallWon)}</span> : <span className="text-emerald-700">없음</span>,
+    },
+    { label: "통근", cell: (c) => (c.commute ? `${c.commute.minutes}분 · 환승 ${c.commute.transfers}` : "—") },
+    {
+      label: "월 상환",
+      cell: (c) =>
+        c.burden ? (
+          <>
+            <div className="font-semibold">{man(c.burden.paymentWon)}</div>
+            <div className="text-[11px] text-slate-400">실수령 {c.burden.paymentPercent}%</div>
+          </>
+        ) : (
+          "—"
+        ),
+    },
+    { label: "그중 이자", cell: (c) => (c.burden ? `${man(c.burden.interestWon)} (${c.burden.interestPercent}%)` : "—") },
+    { label: "거래 활성도", cell: (c) => (c.turnover ? `100집 중 ${Math.round(c.turnover.annualRatePercent)}집/년` : "—") },
+  ];
+  return (
+    <div className="mb-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <table className="w-full table-fixed text-xs">
+        <thead className="bg-slate-50">
+          <tr>
+            <th className="w-[22%] py-2" />
+            {list.map((c) => (
+              <th key={cardId(c)} className="px-1 py-2 text-left align-top font-semibold break-keep text-slate-800">
+                <RankBadge c={c} />
+                <div className="mt-1">{c.name}</div>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((r) => (
+            <tr key={r.label}>
+              <td className="px-2 py-2 align-top text-slate-500">{r.label}</td>
+              {list.map((c) => (
+                <td key={cardId(c)} className="px-1 py-2 align-top break-keep text-slate-700">
+                  {r.cell(c)}
+                </td>
+              ))}
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -187,7 +302,10 @@ function BriefRow({ c }: { c: ReportComplex }) {
         className="flex w-full items-center justify-between gap-3 py-2 text-left"
       >
         <span className="min-w-0">
-          <span className="block text-sm font-semibold break-keep text-slate-800">{c.name}</span>
+          <span className="block text-sm font-semibold break-keep text-slate-800">
+            <RankBadge c={c} />
+            {c.name}
+          </span>
           <span className="block text-xs break-keep text-slate-400">
             {c.dongLabel.replace(/ \(.*\)$/, "")} · <span className="whitespace-nowrap">전용 {areaText(c.exclusiveAreaM2)}</span>
             {c.commute && <span className="whitespace-nowrap"> · 통근 {c.commute.minutes}분</span>}
@@ -237,14 +355,32 @@ function ComplexCard({ c, baseYear, priorities }: { c: ReportComplex; baseYear: 
         </span>
         <h3 className="ml-auto text-right text-base font-bold break-keep text-[#10182c]">{c.name}</h3>
       </div>
+      {c.rank > 0 && (
+        <p className="mt-1 text-xs text-slate-500">
+          <RankBadge c={c} />
+          적합도 {c.fitScore}점{c.closeToAbove && <span className="ml-1 text-slate-400">· {c.rank - 1}위와 거의 같은 수준</span>}
+        </p>
+      )}
       <p className="text-right text-xs text-slate-500">
         <strong className="text-base font-bold text-blue-700">{formatShortWon(c.price.priceWon)}</strong> ({priceBasis(c.price)})
       </p>
+      {c.price.confidence && (
+        <p className="mt-0.5 text-right text-xs text-slate-400">
+          <ConfidenceTag p={c.price} />
+          {priceRange(c.price) && <span className="ml-1">{priceRange(c.price)}</span>}
+        </p>
+      )}
       <p className="mt-1 text-[clamp(10px,3.1vw,12px)] whitespace-nowrap text-slate-500">
         {c.households.toLocaleString("ko-KR")}세대 · {c.buildYear > 0 ? `${c.buildYear}년(${baseYear - c.buildYear}년차)` : "준공연도 모름"} · 전용{" "}
         {areaText(c.exclusiveAreaM2)}
       </p>
 
+      {(c.reasons?.length > 0 || c.versusAbove) && (
+        <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs break-keep text-emerald-900">
+          {c.reasons?.length > 0 && <div>✓ 순위 근거: {c.reasons.join(" · ")}</div>}
+          {c.versusAbove && <div className="mt-0.5">↔ {c.versusAbove}</div>}
+        </div>
+      )}
       <PriorityTable c={c} priorities={priorities} />
       <div className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-xs break-keep text-amber-800">
         ⚠ {c.weaknesses.length > 0 ? c.weaknesses.join(" · ") : "숫자상 두드러진 약점 없음"}
@@ -253,11 +389,15 @@ function ComplexCard({ c, baseYear, priorities }: { c: ReportComplex; baseYear: 
       <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2">
         <div className="text-xs font-semibold text-slate-600">자금 계산표</div>
         <FundingTable f={c.funding} />
+        <BurdenRow c={c} />
         <RepaymentTable f={c.funding} />
       </div>
     </article>
   );
 }
+
+/** 비교표·상세로 보여줄 상위 단지 수(pipeline DETAILED_SIZE와 같게) */
+const DETAILED = 3;
 
 function FundingGroup({ title, desc, candidates, list, baseYear, priorities, tone }: {
   title: string;
@@ -276,9 +416,25 @@ function FundingGroup({ title, desc, candidates, list, baseYear, priorities, ton
       <p className="mb-2 text-xs text-slate-500">{desc}</p>
       {list.length > 0 ? (
         <div className="space-y-3">
-          {list.map((c) => (
+          <CompareTable list={list.slice(0, DETAILED)} />
+          {list.slice(0, DETAILED).map((c) => (
             <ComplexCard key={cardId(c)} c={c} baseYear={baseYear} priorities={priorities} />
           ))}
+          {list.length > DETAILED && (
+            <details className="rounded-xl border border-slate-200 bg-white p-4">
+              <summary className="cursor-pointer text-sm font-semibold text-slate-700">
+                다른 후보 {list.length - DETAILED}곳 더 보기
+                <span className="ml-1 text-xs font-normal text-slate-400">
+                  {list.slice(DETAILED).map((c) => `${c.rank}위 ${c.name}`).join(" · ")}
+                </span>
+              </summary>
+              <div className="mt-3 space-y-3">
+                {list.slice(DETAILED).map((c) => (
+                  <ComplexCard key={cardId(c)} c={c} baseYear={baseYear} priorities={priorities} />
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       ) : (
         <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
@@ -317,7 +473,11 @@ export default function PremiumReportView({ report }: { report: PremiumReport })
         )}
         <BriefGroup title="지금 자금으로 가능" list={affordable} tone="text-emerald-700" />
         <BriefGroup title="추가 자금 필요" list={needsExtra} tone="text-amber-700" />
-        <p className="mt-2 text-xs text-slate-400">단지를 누르면 자세한 내용으로 이동해요. 추천 순위가 아니에요.</p>
+        <p className="mt-2 text-xs text-slate-400">
+          {report.complexes.some((c) => c.rank > 0)
+            ? "순위는 입력하신 우선순위 기준 적합도예요. 매수 추천이나 가격 전망이 아니에요. 단지를 누르면 자세한 내용으로 이동해요."
+            : "단지를 누르면 자세한 내용으로 이동해요. 추천 순위가 아니에요."}
+        </p>
         {report.priceNotice && <p className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900">{report.priceNotice}</p>}
         {report.areaNotice && <p className="mt-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900">{report.areaNotice}</p>}
         {report.householdNotice && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{report.householdNotice}</p>}
@@ -373,7 +533,10 @@ export default function PremiumReportView({ report }: { report: PremiumReport })
           ) : (
             "그중 여러 조건이 고르게 좋은 곳을 골랐어요."
           )}{" "}
-          광고비를 받고 넣은 단지는 없어요. {report.areaNotice ? "희망 동네를 먼저, 그다음 " : ""}낮은 가격부터 보여드리며, 추천 순위가 아니에요.
+          광고비를 받고 넣은 단지는 없어요.{" "}
+          {report.complexes.some((c) => c.rank > 0)
+            ? `자금 묶음마다 ${report.areaNotice ? "희망 동네를 먼저, 그다음 " : ""}적합도 점수 순으로 보여드려요. 점수 차가 작으면 "거의 같은 수준"으로 표시했어요.`
+            : `${report.areaNotice ? "희망 동네를 먼저, 그다음 " : ""}낮은 가격부터 보여드리며, 추천 순위가 아니에요.`}
         </p>
       </section>
       <section className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">

@@ -228,6 +228,9 @@ export interface AreaPrice {
   outlierCount: number;
   /** weighted3m: 최근 3개월 월평균 가중평균 / median6m: 3개월 거래가 없어 최근 6개월 중앙값으로 대체 */
   method: "weighted3m" | "median6m";
+  /** 가격 계산에 쓴 거래 중 최저·최고가(특이값 제외 후). 6개월 중간값으로 대체했으면 null */
+  lowWon: number | null;
+  highWon: number | null;
 }
 
 /** 특이값 판정을 하는 최소 표본 수 — 이보다 적으면 사분위수가 의미 없어 거르지 않음 */
@@ -267,19 +270,25 @@ export function areaPrice(a: AreaStat, weights = PRICE_MONTH_WEIGHTS): AreaPrice
     let v = 0;
     let count = 0;
     let outlierCount = 0;
+    let lowWon = Infinity;
+    let highWon = -Infinity;
     a.last3.forEach((prices, i) => {
       const kept = fences ? prices.filter((p) => p >= fences.low && p <= fences.high) : prices;
       outlierCount += prices.length - kept.length;
+      for (const p of kept) {
+        lowWon = Math.min(lowWon, p);
+        highWon = Math.max(highWon, p);
+      }
       if (kept.length > 0) {
         wSum += weights[i];
         v += weights[i] * (kept.reduce((x, y) => x + y, 0) / kept.length);
         count += kept.length;
       }
     });
-    if (wSum > 0) return { priceWon: Math.round(v / wSum), count, outlierCount, method: "weighted3m" };
+    if (wSum > 0) return { priceWon: Math.round(v / wSum), count, outlierCount, method: "weighted3m", lowWon, highWon };
   }
   if (a.recentMedianWon !== null && a.recentCount > 0) {
-    return { priceWon: a.recentMedianWon, count: a.recentCount, outlierCount: 0, method: "median6m" };
+    return { priceWon: a.recentMedianWon, count: a.recentCount, outlierCount: 0, method: "median6m", lowWon: null, highWon: null };
   }
   return null;
 }

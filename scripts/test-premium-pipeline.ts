@@ -5,7 +5,7 @@ import {
   type ComplexIndexEntry,
 } from "../src/lib/premium/complexIndex";
 import { makeRadiusCounter } from "../src/lib/academy/radius";
-import { turnoverPercent, turnoverScore, FIRST_COMMUTE_CALLS, GROUP_SIZE, MAX_COMMUTE_CALLS, commuteScore, metricShares, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
+import { monthlyBurden, priceConfidence, turnoverPercent, turnoverScore, FIRST_COMMUTE_CALLS, GROUP_SIZE, MAX_COMMUTE_CALLS, commuteScore, metricShares, percentileOf, pickAreaCell, runPremiumPipeline } from "../src/lib/premium/pipeline";
 import { buildAreaOptions, inArea, searchAreas } from "../src/lib/premium/area";
 import { computeFundingAtPrice, computeMonthlyRepayment, suggestPriceRange } from "../src/lib/premium/funding";
 import { annualGrossFromMonthlyNet, annualNetFromGross } from "../src/lib/premium/netIncome";
@@ -139,6 +139,16 @@ const index: ComplexIndexEntry[] = [
 
   check("자금 묶음 순서: 가능한 곳 먼저", r.complexes.map((c) => c.funding.shortfallWon > 0).join().match(/^(false,?)*(true,?)*$/) !== null);
   check("리포트에 비중·단계 수를 싣지 않음", !("scoreShares" in r) && !("funnel" in r));
+
+  // 적합도 순위(2026-12-22): 묶음마다 1부터, 희망 동네가 없으면 점수 내림차순
+  for (const short of [false, true]) {
+    const g = r.complexes.filter((c) => c.funding.shortfallWon > 0 === short);
+    check(`순위: ${short ? "추가 자금" : "가능"} 묶음 1부터 차례로`, g.every((c, i) => c.rank === i + 1), g.map((c) => c.rank).join(","));
+    check(`순위: ${short ? "추가 자금" : "가능"} 묶음 점수 내림차순`, g.every((c, i) => i === 0 || g[i - 1].fitScore >= c.fitScore), g.map((c) => c.fitScore).join(","));
+    check("순위: 1위는 위 단지 비교 없음", g.length === 0 || (g[0].versusAbove === null && !g[0].closeToAbove));
+  }
+  check("순위 근거는 2개 이하", r.complexes.every((c) => c.reasons.length <= 2));
+  check("부담률: 주담대 있는 단지는 계산됨", r.complexes.filter((c) => c.funding.repayment).every((c) => c.burden !== null && c.burden.paymentPercent > c.burden.interestPercent));
 
   // 준공 조건
   const ages = [cx({ aptSeq: "NEW", buildYear: 2021 }), cx({ aptSeq: "OLD", buildYear: 1990 }), cx({ aptSeq: "OLDFAR", buildYear: 1990, lat: 36.5 }), cx({ aptSeq: "NOYEAR", buildYear: null })];
@@ -306,6 +316,24 @@ const index: ComplexIndexEntry[] = [
   if (fail) process.exit(1);
   console.log("\n총 전부 통과");
 })();
+
+// --- 가격 신뢰도(2026-12-22)
+check("신뢰도 높음: 5건·폭 10%", priceConfidence({ method: "weighted3m", count: 5, priceWon: 500, lowWon: 480, highWon: 530 }) === "high");
+check("신뢰도 보통: 5건이지만 폭 20%", priceConfidence({ method: "weighted3m", count: 5, priceWon: 500, lowWon: 450, highWon: 550 }) === "medium");
+check("신뢰도 보통: 3건", priceConfidence({ method: "weighted3m", count: 3, priceWon: 500, lowWon: 495, highWon: 505 }) === "medium");
+check("신뢰도 낮음: 2건", priceConfidence({ method: "weighted3m", count: 2, priceWon: 500, lowWon: 500, highWon: 500 }) === "low");
+check("신뢰도 낮음: 6개월 중간값 대체", priceConfidence({ method: "median6m", count: 9, priceWon: 500, lowWon: null, highWon: null }) === "low");
+
+// --- 실수령 대비 부담률(2026-12-22)
+{
+  const f = computeFundingAtPrice(500_000_000, { cashWon: 200_000_000, annualGrossIncomeWon: 70_000_000, housingStatus: "none", firstTimeBuyer: false }, "gyeonggi-other");
+  const b = monthlyBurden(f, 70_000_000)!;
+  const net = Math.round(annualNetFromGross(70_000_000) / 12);
+  check("부담률: 실수령 = 세전 7천 추정 실수령", b.monthlyNetWon === net, String(net));
+  check("부담률: 월 상환 % = 원리금균등 ÷ 실수령", Math.abs(b.paymentPercent - (f.repayment!.equalPIWon / net) * 100) < 0.06, `${b.paymentPercent}%`);
+  check("부담률: 첫 달 이자 = 대출 × 연이율 ÷ 12", b.interestWon === Math.round((f.mortgageWon * MARKET_MORTGAGE_RATE.percent) / 100 / 12), `${b.interestWon}`);
+  check("부담률: 소득 0이면 없음", monthlyBurden(f, 0) === null);
+}
 
 // --- 역 검색 결과 파싱
 import { parseStationResults } from "../src/lib/transit/kakaoLocal";

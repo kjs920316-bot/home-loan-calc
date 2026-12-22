@@ -7,7 +7,7 @@
  *  4. "지금 자금으로 가능"/"추가 자금 필요" 두 묶음으로 나누고, 직장 입력 시 묶음마다 예상 점수 높은 순으로
  *     카카오 실시간 조회(합쳐서 호출 상한) → 통근 한도 초과 제외 → 실제 통근시간으로 다시 점수
  *     희망 동네가 있으면 그 동네 단지를 먼저 조회·표시하고, 남는 자리를 다른 동네로 채운다(거르는 조건 아님)
- *  5. 묶음마다 상위 GROUP_SIZE곳(순위 없이 가격순 표시) + 단지별 자금 계산표
+ *  5. 묶음마다 상위 GROUP_SIZE곳을 적합도 순위로(앞 DETAILED_SIZE곳은 비교표·상세, 나머지는 접은 목록) + 단지별 자금 계산표
  *
  * 카카오 통근시간은 화면 숫자로만 쓰고 저장·AI 입력 금지(데브톡 FAQ 2026-12-16).
  * 그래서 이 결과(PremiumReport)를 Gemini 프롬프트에 통째로 넘기면 안 된다.
@@ -19,9 +19,10 @@ import { getRegion } from "../regulations";
 import { inArea } from "./area";
 import { REPORT_CAVEATS, REPORT_SOURCES } from "./caveats";
 import { computeFundingAtPrice, explainMortgageLimit, suggestPriceRange, type FundingAtPrice } from "./funding";
+import { annualNetFromGross } from "./netIncome";
 import type { ComplexIndexEntry } from "./complexIndex";
 import { areaPrice, type AreaPrice } from "../rtms/batch";
-import type { FundingOverview, PremiumReport, ReportComplex } from "./reportTypes";
+import type { FundingOverview, MonthlyBurden, PremiumReport, PriceConfidence, ReportComplex } from "./reportTypes";
 import { PRIORITY_TAGS, ageRangeLabel, areaRangeLabel, searchPriceRange, type PremiumAnswers, type PriorityTag } from "./types";
 
 export const MIN_HOUSEHOLDS = 500;
@@ -30,6 +31,10 @@ export const RELAXED_MIN_HOUSEHOLDS = 300;
 export const RELAX_BELOW = 10;
 /** 자금 묶음마다 보여줄 단지 수 */
 export const GROUP_SIZE = 5;
+/** 묶음마다 비교표·상세 카드로 보여줄 단지 수(사용자 결정 2026-12-22). 나머지는 접은 목록 */
+export const DETAILED_SIZE = 3;
+/** 바로 위 순위와 적합도 점수 차가 이보다 작으면 "거의 같음"으로 표시(가중치 ±20% 민감도 시험의 5·6위 차 0.3~1.0점 참고, 가정값) */
+export const CLOSE_SCORE = 3;
 /** 리포트 1건당 먼저 조회하는 수. 결과가 모자라면 EXTRA_COMMUTE_CALLS만큼 더 조회한다 */
 export const FIRST_COMMUTE_CALLS = 20;
 export const EXTRA_COMMUTE_CALLS = 10;
@@ -78,6 +83,8 @@ interface Candidate {
   recentCount: number;
   priceMethod: AreaPrice["method"];
   outlierCount: number;
+  lowWon: number | null;
+  highWon: number | null;
   turnover: number;
   score: number;
   /** 0~100. 학원·가격흐름은 후보 안 백분위, 통근(조회 전엔 직선거리 추정)·손바뀜은 구간 점수 */
@@ -176,6 +183,29 @@ function scoreOf(tags: PriorityTag[], pct: Candidate["pct"]): number {
   return keys.reduce((sum, k) => sum + share[k] * pct[k]!, 0);
 }
 
+/**
+ * 가격 신뢰도(사용자 결정 2026-12-22). 손바뀜은 유동성 지표라 가격 표본 문제를 보완하지 못한다 →
+ * 그 평형의 가격 계산 거래 수와 최저~최고가 폭으로 따로 판단한다. 경계값은 공식 기준이 아닌 가정값.
+ *  - 높음: 최근 3개월 5건 이상이고 최저~최고 폭이 가격의 15% 이내
+ *  - 낮음: 3개월 거래가 없어 6개월 중간값을 썼거나, 2건 이하
+ *  - 보통: 그 밖
+ */
+export function priceConfidence(p: { method: AreaPrice["method"]; count: number; priceWon: number; lowWon: number | null; highWon: number | null }): PriceConfidence {
+  if (p.method === "median6m" || p.count <= 2) return "low";
+  const spread = p.lowWon !== null && p.highWon !== null && p.priceWon > 0 ? (p.highWon - p.lowWon) / p.priceWon : 1;
+  return p.count >= 5 && spread <= 0.15 ? "high" : "medium";
+}
+
+/** 원리금균등 월 상환액과 첫 달 이자가 월 실수령액(세전 연소득으로 추정)에서 차지하는 비율 */
+export function monthlyBurden(funding: FundingAtPrice, annualGrossIncomeWon: number): MonthlyBurden | null {
+  const r = funding.repayment;
+  const monthlyNetWon = Math.round(annualNetFromGross(annualGrossIncomeWon) / 12);
+  if (!r || !(monthlyNetWon > 0)) return null;
+  const interestWon = Math.round((funding.mortgageWon * r.ratePercent) / 100 / 12);
+  const pct = (v: number) => Math.round((v / monthlyNetWon) * 1000) / 10;
+  return { monthlyNetWon, paymentWon: r.equalPIWon, paymentPercent: pct(r.equalPIWon), interestWon, interestPercent: pct(interestWon) };
+}
+
 /** 통근시간을 조회하기 전 후보 수(결제 전 무료 안내용) */
 export async function countCandidates(index: ComplexIndexEntry[], input: Omit<PipelineInput, "getCommute">) {
   const r = await runPremiumPipeline(index, { ...input, getCommute: async () => ({ minutes: null, transfers: null }) });
@@ -206,6 +236,8 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       recentCount: cell.price.count,
       priceMethod: cell.price.method,
       outlierCount: cell.price.outlierCount,
+      lowWon: cell.price.lowWon,
+      highWon: cell.price.highWon,
       turnover: c.deals12m / c.households,
       score: 0,
       pct: { academy: null, turnover: 0, trend: null, commute: null },
@@ -323,6 +355,10 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       await Promise.all(
         again.map(async (p) => {
           p.commute = await input.getCommute({ lat: p.c.lat!, lng: p.c.lng! }, workplace);
+          if (p.commute.minutes !== null) {
+            p.pct.commute = commuteScore(p.commute.minutes);
+            p.score = scoreOf(tags, p.pct);
+          }
         })
       );
       return build(split(again), counts);
@@ -341,9 +377,11 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   return build(only ? split(big.filter((p) => only.has(p.c.aptSeq))) : pools, [pools[0].length, pools[1].length]);
 
   function build(groups: Candidate[][], candidateCounts: number[]): PremiumReport {
-    // 5. 묶음마다 상위 GROUP_SIZE곳, 묶음 안에서는 순위 대신 가격순
-    const group = pickShown(groups).flatMap((g) => g.sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.priceWon - b.priceWon));
+    // 5. 묶음마다 상위 GROUP_SIZE곳, 묶음 안은 적합도 순위(희망 동네 먼저 → 점수순)
+    const shown = pickShown(groups);
+    const group = shown.flat();
     input.onPicked?.(group.map((p) => p.c.aptSeq));
+    const ranked = shown.flatMap((g) => g.map((p, i) => toReportComplex(p, workplace, now, { rank: i + 1, above: i > 0 ? g[i - 1] : null, tags, answers })));
     return {
     generatedAt: now.toISOString(),
     inputSummary: inputSummary(answers, workplace),
@@ -353,7 +391,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
     buyingPower: buyingPower(answers),
     fundingOverviews: fundingOverviews(answers, price.maxWon, group),
     commuteLimitMinutes: workplace ? commuteLimitMinutes : null,
-    complexes: group.map((p) => toReportComplex(p, workplace, now)),
+    complexes: ranked,
     candidateCounts: { affordable: candidateCounts[0], needsExtra: candidateCounts[1] },
     priceNotice: price.widened
       ? `희망 가격대의 폭이 좁아서 ${formatShortWon(price.minWon)}~${formatShortWon(price.maxWon)}으로 넓혀 찾았어요.`
@@ -389,7 +427,78 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   }
 }
 
-function toReportComplex(p: Candidate, workplace: Workplace | null, now: Date): ReportComplex {
+const METRIC_LABEL: Record<MetricKey, string> = { commute: "직주근접", academy: "학군", trend: "투자가치", turnover: "환금성" };
+
+function metricText(k: MetricKey, p: Candidate): string | null {
+  const c = p.c;
+  if (k === "commute") return p.commute?.minutes != null ? `통근 ${p.commute.minutes}분` : null;
+  if (k === "academy") return c.academy ? `반경 3km 학원 ${c.academy.count.toLocaleString("ko-KR")}개` : null;
+  if (k === "trend") {
+    const v = c.trend.changePercent;
+    return v === null ? null : `최근 6개월 집값 ${v === 0 ? "변화 없음" : `${Math.abs(v).toFixed(1)}% ${v > 0 ? "상승" : "하락"}`}`;
+  }
+  return `1년에 100집 중 ${Math.round(turnoverPercent(c.deals12m, c.households))}집 거래`;
+}
+
+/** 점수에 가장 크게 기여한 조건 최대 2개(지표 점수 50 이상만) */
+function reasonsOf(p: Candidate, tags: PriorityTag[]): string[] {
+  const keys = (Object.keys(p.pct) as MetricKey[]).filter((k) => p.pct[k] !== null);
+  const share = metricShares(tags, keys);
+  return keys
+    .filter((k) => p.pct[k]! >= 50)
+    .sort((a, b) => share[b] * p.pct[b]! - share[a] * p.pct[a]!)
+    .slice(0, 2)
+    .flatMap((k) => {
+      const t = metricText(k, p);
+      return t ? [`${METRIC_LABEL[k]}: ${t}`] : [];
+    });
+}
+
+/** 바로 위 순위와 숫자로 비교 — 비중을 곱한 점수 차가 큰 불리한 점·유리한 점 하나씩 */
+function versusAbove(p: Candidate, above: Candidate, rank: number, tags: PriorityTag[]): string | null {
+  const keys = (Object.keys(p.pct) as MetricKey[]).filter((k) => p.pct[k] !== null && above.pct[k] !== null);
+  const share = metricShares(tags, keys);
+  const diff = (k: MetricKey) => share[k] * (p.pct[k]! - above.pct[k]!);
+  /** [연결형("…지만" 앞), 끝맺음형] */
+  const phrase = (k: MetricKey): [string, string] | null => {
+    const a = above.c;
+    const c = p.c;
+    if (k === "commute") {
+      const m = (p.commute?.minutes ?? 0) - (above.commute?.minutes ?? 0);
+      if (m === 0) return null;
+      return m > 0 ? [`통근이 ${m}분 더 걸리`, `통근이 ${m}분 더 걸려요`] : [`통근이 ${-m}분 짧`, `통근이 ${-m}분 짧아요`];
+    }
+    if (k === "academy" && c.academy && a.academy) {
+      const n = c.academy.count - a.academy.count;
+      if (n === 0) return null;
+      const t = `학원이 ${Math.abs(n).toLocaleString("ko-KR")}개`;
+      return n > 0 ? [`${t} 많`, `${t} 많아요`] : [`${t} 적`, `${t} 적어요`];
+    }
+    if (k === "trend" && c.trend.changePercent !== null && a.trend.changePercent !== null) {
+      const d = c.trend.changePercent - a.trend.changePercent;
+      if (Math.abs(d) < 0.1) return null;
+      const t = `최근 집값 흐름이 ${Math.abs(d).toFixed(1)}%p`;
+      return d > 0 ? [`${t} 높`, `${t} 높아요`] : [`${t} 낮`, `${t} 낮아요`];
+    }
+    if (k === "turnover") return diff(k) > 0 ? ["거래가 더 활발하", "거래가 더 활발해요"] : ["거래가 더 뜸하", "거래가 더 뜸해요"];
+    return null;
+  };
+  const pick = (list: MetricKey[]) => list.map(phrase).find((x): x is [string, string] => x !== null);
+  const worse = pick(keys.filter((k) => diff(k) < 0).sort((x, y) => diff(x) - diff(y)));
+  const better = pick(keys.filter((k) => diff(k) > 0).sort((x, y) => diff(y) - diff(x)));
+  const head = `${rank - 1}위보다`;
+  if (worse && better) return `${head} ${worse[0]}지만 ${better[1]}`;
+  if (worse) return `${head} ${worse[1]}`;
+  if (better) return `${head} ${better[1]}`;
+  return null;
+}
+
+function toReportComplex(
+  p: Candidate,
+  workplace: Workplace | null,
+  now: Date,
+  ctx: { rank: number; above: Candidate | null; tags: PriorityTag[]; answers: PremiumAnswers }
+): ReportComplex {
   const c = p.c;
   const funding = p.funding;
 
@@ -404,8 +513,9 @@ function toReportComplex(p: Candidate, workplace: Workplace | null, now: Date): 
   if (c.households < MIN_HOUSEHOLDS) weaknesses.push(`${MIN_HOUSEHOLDS}세대 미만 단지`);
   const age = c.buildYear ? now.getFullYear() - c.buildYear : null;
   if (age !== null && age >= 30) weaknesses.push(`준공 ${age}년차`);
-  if (p.priceMethod === "median6m") weaknesses.push("최근 3개월 거래가 없어 6개월 자료로 표시한 가격");
-  else if (p.recentCount < 2) weaknesses.push(`최근 3개월 거래가 ${p.recentCount}건뿐이라 가격은 참고용`);
+  const confidence = priceConfidence({ method: p.priceMethod, count: p.recentCount, priceWon: p.priceWon, lowWon: p.lowWon, highWon: p.highWon });
+  if (p.priceMethod === "median6m") weaknesses.push("가격 신뢰도 낮음: 최근 3개월 거래가 없어 6개월 자료로 표시한 가격");
+  else if (confidence === "low") weaknesses.push(`가격 신뢰도 낮음: 최근 3개월 거래가 ${p.recentCount}건뿐`);
 
   return {
     name: c.name,
@@ -414,7 +524,21 @@ function toReportComplex(p: Candidate, workplace: Workplace | null, now: Date): 
     households: c.households,
     buildYear: c.buildYear ?? 0,
     exclusiveAreaM2: p.areaM2,
-    price: { priceWon: p.priceWon, dealCount: p.recentCount, outlierCount: p.outlierCount, method: p.priceMethod },
+    price: {
+      priceWon: p.priceWon,
+      dealCount: p.recentCount,
+      outlierCount: p.outlierCount,
+      method: p.priceMethod,
+      lowWon: p.lowWon,
+      highWon: p.highWon,
+      confidence,
+    },
+    rank: ctx.rank,
+    fitScore: Math.round(p.score),
+    closeToAbove: ctx.above !== null && Math.abs(ctx.above.score - p.score) < CLOSE_SCORE,
+    reasons: reasonsOf(p, ctx.tags),
+    versusAbove: ctx.above ? versusAbove(p, ctx.above, ctx.rank, ctx.tags) : null,
+    burden: monthlyBurden(funding, ctx.answers.annualGrossIncomeWon),
     funding,
     commute:
       workplace && p.commute && p.commute.minutes !== null
