@@ -13,7 +13,7 @@ const SAMPLE_ANSWERS = {
   housingStatus: "none" as const,
   firstTimeBuyer: false,
 };
-const DESIRED_MIN = 600_000_000;
+const DESIRED_MIN = 500_000_000;
 const DESIRED_MAX = 800_000_000;
 
 const seoulAtMax = computeFundingAtPrice(DESIRED_MAX, SAMPLE_ANSWERS, "seoul-nowon");
@@ -21,7 +21,7 @@ const ggOtherAtMax = computeFundingAtPrice(DESIRED_MAX, SAMPLE_ANSWERS, "gyeongg
 
 export const SAMPLE_REPORT: PremiumReport = {
   generatedAt: "2026-12-20",
-  inputSummary: "보유현금 3억 · 세전 연소득 7,000만 · 무주택(생애최초 아님) · 직장 강남역 · 방3 이상",
+  inputSummary: "보유현금 3억 · 세전 연소득 7,000만 · 무주택(생애최초 아님) · 직장 강남역 · 전용 59㎡ 이상",
   priorityLabels: ["직주근접", "학군"],
   desiredPriceMinWon: DESIRED_MIN,
   desiredPriceMaxWon: DESIRED_MAX,
@@ -43,9 +43,39 @@ export const SAMPLE_REPORT: PremiumReport = {
   commuteLimitMinutes: 60,
   ageNotice: null,
   householdNotice: null,
-  areaNotice: "희망 동네(서울 노원구)에서 1곳을 찾았어요. 나머지 2곳은 조건이 맞는 다른 동네예요.",
+  areaNotice: "희망 동네(서울 노원구)에서 1곳을 찾았어요. 나머지 4곳은 조건이 맞는 다른 동네예요.",
   priceNotice: null,
   complexes: [
+    {
+      name: "예시단지 D",
+      inPreferredArea: false,
+      dongLabel: "화성시 동탄구 청계동 (비규제)",
+      households: 1_816,
+      buildYear: 2015,
+      exclusiveAreaM2: 74,
+      price: { priceWon: 540_000_000, dealCount: 14, outlierCount: 1, method: "weighted3m" },
+      funding: computeFundingAtPrice(540_000_000, SAMPLE_ANSWERS, "gyeonggi-other"),
+      commute: { destinationLabel: "강남역", minutes: 49, transfers: 1 },
+      academy: { count: 214, topPercent: 2.4 },
+      turnover: { annualRatePercent: 6.2 },
+      priceTrend: { changePercent: 2.1, areaLabel: "청계동" },
+      weaknesses: ["가격흐름: 동탄구 일부 달은 거래가 적어 표본이 작음"],
+    },
+    {
+      name: "예시단지 E",
+      inPreferredArea: false,
+      dongLabel: "남양주시 별내동 (비규제)",
+      households: 1_102,
+      buildYear: 2013,
+      exclusiveAreaM2: 84,
+      price: { priceWon: 585_000_000, dealCount: 9, outlierCount: 0, method: "weighted3m" },
+      funding: computeFundingAtPrice(585_000_000, SAMPLE_ANSWERS, "gyeonggi-other"),
+      commute: { destinationLabel: "강남역", minutes: 57, transfers: 1 },
+      academy: { count: 96, topPercent: 9.5 },
+      turnover: { annualRatePercent: 5.4 },
+      priceTrend: { changePercent: 0.8, areaLabel: "별내동" },
+      weaknesses: ["직주근접: 통근 57분으로 고른 한도(60분)에 가까움"],
+    },
     {
       name: "예시단지 A",
       inPreferredArea: false,
