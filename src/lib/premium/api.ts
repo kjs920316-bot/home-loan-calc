@@ -47,6 +47,8 @@ export interface PremiumPreview {
   canMakeToday: boolean;
   /** null이면 결제가 꺼져 있음(무료 테스트) */
   payment: { androidKey: string; /** null이면 5·10회권을 팔지 않음 */ googleClientId: string | null } | null;
+  /** 오픈 베타(결제 켜기 전) 하루 무료 한도. 예전 서버는 보내지 않음 */
+  beta?: { limit: number; remaining: number } | null;
 }
 
 export const previewPremium = (answers: PremiumAnswers) => callFunction<PremiumPreview>("previewPlus", { answers });

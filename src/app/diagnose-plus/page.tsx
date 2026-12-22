@@ -2,7 +2,7 @@ import GuardedLink from "@/components/ui/GuardedLink";
 import PremiumQuestionFlow from "@/components/PremiumQuestionFlow";
 
 export const metadata = {
-  title: "부동산 매매진단 플러스 — 동네 비교 분석 (개발 중)",
+  title: "부동산 매매진단 플러스 — 내 조건에 맞는 아파트 찾기 (오픈 베타)",
 };
 
 export default function DiagnosePlusPage() {

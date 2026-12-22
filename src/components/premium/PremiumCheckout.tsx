@@ -208,10 +208,27 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
 
   let action: React.ReactNode;
   if (!preview.payment) {
+    const beta = preview.beta;
+    const soldOut = beta ? beta.remaining <= 0 : false;
     action = (
       <>
-        {makeButton(sameRequest(answers)?.done ? "만든 리포트 다시 보기" : "리포트 만들기")}
-        <p className="mt-2 text-xs text-amber-700">결제 연결 전 테스트 화면이라 무료로 만들어져요.</p>
+        <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3">
+          <p className="text-sm font-semibold text-blue-800">오픈 베타 무료</p>
+          <p className="mt-1 text-xs break-keep text-slate-600">정식 출시 후에는 1회 990원으로 바뀔 예정이에요.</p>
+          {beta && (
+            <p className="mt-1 text-xs text-slate-600">
+              오늘 남은 무료 리포트{" "}
+              <strong className="text-blue-800">
+                {beta.remaining} / {beta.limit}
+              </strong>
+            </p>
+          )}
+        </div>
+        {soldOut ? (
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">오늘 무료 리포트가 모두 마감됐어요. 내일 0시에 다시 열려요.</p>
+        ) : (
+          makeButton(sameRequest(answers)?.done ? "만든 리포트 다시 보기" : "무료로 리포트 만들기")
+        )}
       </>
     );
   } else if (!canPurchaseHere()) {

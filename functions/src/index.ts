@@ -178,7 +178,12 @@ export const diagnosePlus = onCall(
     c.shown = report.complexes.length;
     return { report, picks: shownIds };
     });
-    if (!PAYMENT_READY) return { report: (await make(null)).report, charged: false };
+    if (!PAYMENT_READY) {
+      // 오픈 베타: 하루 무료 OPEN_BETA_DAILY건. 동시에 들어오면 한두 건 넘을 수 있음(카카오 한도 안이라 허용)
+      if ((await openBetaLeft()) <= 0)
+        throw new HttpsError("resource-exhausted", `오늘 무료 리포트 ${OPEN_BETA_DAILY}건이 모두 마감됐어요. 내일 0시에 다시 열려요.`);
+      return { report: (await make(null)).report, charged: false };
+    }
 
     const { customerId, requestId, answers: raw } = request.data as { customerId?: unknown; requestId?: unknown; answers: unknown };
     if (typeof customerId !== "string" || customerId.length < 20 || customerId.length > 100 || typeof requestId !== "string" || !/^[\w-]{20,64}$/.test(requestId)) {
@@ -201,16 +206,23 @@ export const diagnosePlus = onCall(
   }
 );
 
+/** 결제를 켜기 전(오픈 베타) 하루 무료 리포트 수. 카카오 무료 1,000건 ÷ 리포트당 최대 30건 = 33건 안쪽 */
+const OPEN_BETA_DAILY = 30;
+const openBetaLeft = async (): Promise<number> =>
+  Math.max(0, OPEN_BETA_DAILY - (await loadAdminSummary(new Date(), 1)).todayStats.reports);
+
 /** 결제 전에 보여주는 무료 후보 개수. 카카오는 부르지 않고, 오늘 통근 조회 한도가 남았는지도 같이 알려준다(돈만 받고 못 만드는 일 방지). */
 export const previewPlus = onCall({ timeoutSeconds: 30, memory: "1GiB", maxInstances: 5 }, async (request) => {
   const { answers, workplace, commuteLimitMinutes } = parseAnswers(request.data);
-  const [index, summary] = await Promise.all([loadComplexIndex(), workplace ? loadAdminSummary(new Date(), 1) : null]);
-  const kakaoLeft = summary?.quotas.find((q) => q.key === "kakao")?.remaining ?? Infinity;
+  const [index, summary] = await Promise.all([loadComplexIndex(), loadAdminSummary(new Date(), 1)]);
+  const kakaoLeft = workplace ? (summary.quotas.find((q) => q.key === "kakao")?.remaining ?? Infinity) : Infinity;
   return {
     candidates: await countCandidates(index.complexes, { answers, workplace, commuteLimitMinutes }),
     // 동시에 만드는 사람이 있어도 모자라지 않게 2건치 여유
     canMakeToday: kakaoLeft >= MAX_COMMUTE_CALLS * 2,
     payment: PAYMENT_READY ? { androidKey: RC_ANDROID_PUBLIC_KEY, googleClientId: GOOGLE_WEB_CLIENT_ID || null } : null,
+    // 결제가 꺼져 있는 동안은 오픈 베타(무료, 하루 한도)
+    beta: PAYMENT_READY ? null : { limit: OPEN_BETA_DAILY, remaining: Math.max(0, OPEN_BETA_DAILY - summary.todayStats.reports) },
   };
 });
 
