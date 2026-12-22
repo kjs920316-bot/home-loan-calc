@@ -138,7 +138,8 @@ const index: ComplexIndexEntry[] = [
   check("자금 개요 규제/비규제 2개", r.fundingOverviews.length === 2);
 
   check("자금 묶음 순서: 가능한 곳 먼저", r.complexes.map((c) => c.funding.shortfallWon > 0).join().match(/^(false,?)*(true,?)*$/) !== null);
-  check("리포트에 비중·단계 수를 싣지 않음", !("scoreShares" in r) && !("funnel" in r));
+  check("리포트에 비중은 싣지 않음", !("scoreShares" in r));
+  check("단계별 남은 수: 줄어들기만 함, 마지막 = 실은 단지 수", r.funnel.every((f, i) => i === 0 || f.count <= r.funnel[i - 1].count) && r.funnel.at(-1)!.count === r.complexes.length, r.funnel.map((f) => f.count).join(">"));
 
   // 적합도 순위(2026-12-22): 묶음마다 1부터, 희망 동네가 없으면 점수 내림차순
   for (const short of [false, true]) {

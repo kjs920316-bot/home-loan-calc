@@ -246,6 +246,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
     });
   }
   countPref(priced, "이 가격대·평형으로 최근 거래된 단지가 없어요");
+  const funnel: { label: string; count: number }[] = [{ label: "희망 가격대·평형에 최근 거래가 있는 단지", count: priced.length }];
 
   const ageLabel = ageRangeLabel(answers.minAgeYears, answers.maxAgeYears);
   const okAge = (p: Candidate) => ageLabel === null || withinAge(p.c.buildYear, answers.minAgeYears, answers.maxAgeYears, now);
@@ -265,6 +266,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   const big = bigAll.filter(okAge);
   const olderReachable = bigAll.filter((p) => !okAge(p) && reachable(p)).length;
   if (ageLabel !== null) countPref(big, `준공 ${ageLabel}인 단지가 없어요`);
+  funnel.push({ label: `${relaxAll ? RELAXED_MIN_HOUSEHOLDS : MIN_HOUSEHOLDS}세대 이상${ageLabel !== null ? `·준공 ${ageLabel}` : ""}`, count: big.length });
 
   // 3. 점수(후보 안 백분위)
   const trends = big.map((p) => p.c.trend.changePercent).filter((v): v is number => v !== null).sort((a, b) => a - b);
@@ -363,6 +365,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       );
       return build(split(again), counts);
     }
+    funnel.push({ label: "직장에서 너무 먼 곳 제외", count: near.length });
     await lookUp(share(counts, FIRST_COMMUTE_CALLS));
     // 직선거리 어림으로 놓친 단지(급행 등)가 있을 수 있어, 자리가 남은 묶음만 한 번 더 조회한다
     const short = pickShown(split(passed)).map((shown, i) =>
@@ -370,6 +373,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
     );
     if (short[0] + short[1] > 0) await lookUp(share(short, EXTRA_COMMUTE_CALLS));
     countPref(passed, `조회한 단지 중 통근 ${commuteLimitMinutes}분 안에 드는 곳이 없어요`);
+    funnel.push({ label: `실제 통근시간 ${commuteLimitMinutes}분 이내(조건이 좋은 ${looked.size}곳 조회)`, count: passed.length });
     return build(split(passed), counts);
   }
   for (const p of big) p.score = scoreOf(tags, p.pct);
@@ -392,6 +396,7 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
     fundingOverviews: fundingOverviews(answers, price.maxWon, group),
     commuteLimitMinutes: workplace ? commuteLimitMinutes : null,
     complexes: ranked,
+    funnel: [...funnel, { label: "리포트에 실은 단지", count: group.length }],
     candidateCounts: { affordable: candidateCounts[0], needsExtra: candidateCounts[1] },
     priceNotice: price.widened
       ? `희망 가격대의 폭이 좁아서 ${formatShortWon(price.minWon)}~${formatShortWon(price.maxWon)}으로 넓혀 찾았어요.`

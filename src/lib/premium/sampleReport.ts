@@ -167,6 +167,13 @@ export const SAMPLE_REPORT: PremiumReport = {
       weaknesses: ["학군: 반경 3km 학원 61개로 후보 중 적은 편", "가격 신뢰도 낮음: 최근 3개월 거래가 2건뿐"],
     }, GG_REGULATED),
   ],
+  funnel: [
+    { label: "희망 가격대·평형에 최근 거래가 있는 단지", count: 1_480 },
+    { label: "500세대 이상", count: 610 },
+    { label: "직장에서 너무 먼 곳 제외", count: 410 },
+    { label: "실제 통근시간 60분 이내(조건이 좋은 20곳 조회)", count: 9 },
+    { label: "리포트에 실은 단지", count: 5 },
+  ],
   candidateCounts: { affordable: 120, needsExtra: 290 },
   caveats: REPORT_CAVEATS,
   sources: REPORT_SOURCES,

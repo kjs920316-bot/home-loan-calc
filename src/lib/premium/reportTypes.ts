@@ -126,6 +126,8 @@ export interface PremiumReport {
   commuteLimitMinutes: number | null;
   /** 희망 가격대 + 필터 통과. "지금 자금으로 가능"(부족분 0)이 먼저, 그다음 "추가 자금 필요". 묶음 안은 적합도 순위순 */
   complexes: ReportComplex[];
+  /** 단계별로 남은 단지 수(사용자 결정 2026-12-22, #87: 숫자만 보여주고 산출식은 넣지 않는다) */
+  funnel: { label: string; count: number }[];
   /** 통근 조회 전 후보 수(자금 묶음별) */
   candidateCounts: { affordable: number; needsExtra: number };
   /** 희망 가격대가 너무 좁아 넓혀 찾았을 때 안내. 없으면 null */

@@ -41,6 +41,11 @@ function FundingTable({ f }: { f: FundingAtPrice }) {
         </tr>
       </tbody>
     </table>
+    {!ok && (
+      <p className="mt-1 text-xs break-keep text-slate-500">
+        부족분은 DSR 여유 안에서 신용대출을 더 받거나 퇴직금 중간정산을 이용하는 방법을 은행·회사에 확인해 보세요. 가능 금액은 사람마다 달라 계산하지 않았어요.
+      </p>
+    )}
     {bare && (
       <p className="mt-1 text-xs break-keep text-slate-500">
         모기지보험에 가입하지 못하면 대출이 {formatShortWon(f.mortgageWon - bare.mortgageWon)} 줄어
@@ -241,7 +246,7 @@ function priorityRows(c: ReportComplex, priorities: string[]): (Row & { rank: nu
       ? {
           label: "학군",
           value: `학원 ${c.academy.count.toLocaleString("ko-KR")}개 · 수도권 상위 ${top < 1 ? top : Math.round(top)}%`,
-          sub: "반경 3km 입시·보습 학원",
+          sub: "반경 3km 입시·보습 학원 수 기준 · 학교 배정·진학 실적은 미반영",
         }
       : { label: "학군", value: "학원 자료 없음" }
   );
@@ -538,6 +543,16 @@ export default function PremiumReportView({ report }: { report: PremiumReport })
             ? `자금 묶음마다 ${report.areaNotice ? "희망 동네를 먼저, 그다음 " : ""}적합도 점수 순으로 보여드려요. 점수 차가 작으면 "거의 같은 수준"으로 표시했어요.`
             : `${report.areaNotice ? "희망 동네를 먼저, 그다음 " : ""}낮은 가격부터 보여드리며, 추천 순위가 아니에요.`}
         </p>
+        {report.funnel?.length > 0 && (
+          <ol className="mt-2 space-y-0.5 text-xs text-slate-500">
+            {report.funnel.map((f) => (
+              <li key={f.label} className="flex justify-between gap-2">
+                <span className="break-keep">{f.label}</span>
+                <span className="shrink-0 font-semibold text-slate-700">{f.count.toLocaleString("ko-KR")}곳</span>
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
       <section className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500">
         <h2 className="mb-1 font-semibold text-slate-600">꼭 읽어주세요</h2>
