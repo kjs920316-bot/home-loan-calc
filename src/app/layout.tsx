@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono } from "next/font/google";
 import BackButtonHandler from "@/components/BackButtonHandler";
+import UpdateNotice from "@/components/UpdateNotice";
 import "./globals.css";
 
 const geistMono = Geist_Mono({
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">
         <BackButtonHandler />
+        <UpdateNotice />
         {children}
       </body>
     </html>

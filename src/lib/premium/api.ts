@@ -51,6 +51,14 @@ export interface PremiumPreview {
   beta?: { limit: number; remaining: number } | null;
 }
 
+export interface AppVersionInfo {
+  required: boolean;
+  recommended: boolean;
+  title: string | null;
+  message: string | null;
+}
+export const checkAppVersion = (versionCode: number) => callFunction<AppVersionInfo>("appVersion", { versionCode });
+
 export const previewPremium = (answers: PremiumAnswers) => callFunction<PremiumPreview>("previewPlus", { answers });
 
 /** paid는 결제가 켜져 있을 때만. 같은 requestId·조건이면 두 번 차감되지 않는다 */

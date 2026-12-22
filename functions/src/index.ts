@@ -245,6 +245,26 @@ export const unlinkAccount = onCall({ timeoutSeconds: 20, memory: "256MiB", maxI
   return { ok: true };
 });
 
+/**
+ * 앱 업데이트 안내(1.33부터 앱이 켤 때 물어봄). 값만 바꿔 함수를 배포하면 앱을 다시 빌드하지 않아도 된다.
+ * - minVersionCode 미만: 필수(닫기 없음). 계산 오류·규정 변경처럼 옛 버전을 쓰면 안 될 때만.
+ * - latestVersionCode 미만: 권장(하루 1번, "나중에" 가능).
+ * 주의: Play에 그 버전이 실제로 배포(승인)된 뒤에 올릴 것. 먼저 올리면 업데이트가 안 보이는데 막히는 사람이 생긴다.
+ * title·message가 null이면 앱의 기본 문구를 쓴다.
+ */
+const APP_UPDATE = {
+  minVersionCode: 0,
+  latestVersionCode: 35,
+  title: null as string | null,
+  message: null as string | null,
+};
+export const appVersion = onCall({ timeoutSeconds: 10, memory: "256MiB", maxInstances: 3 }, async (request) => {
+  const vc = Number((request.data as { versionCode?: unknown } | null)?.versionCode);
+  if (!Number.isInteger(vc) || vc < 1 || vc > 100_000) throw new HttpsError("invalid-argument", "versionCode가 올바르지 않습니다.");
+  const required = vc < APP_UPDATE.minVersionCode;
+  return { required, recommended: !required && vc < APP_UPDATE.latestVersionCode, title: APP_UPDATE.title, message: APP_UPDATE.message };
+});
+
 /** 직장 "가장 가까운 역" 검색(카카오 로컬, 지하철역만). 결과는 저장하지 않고 그대로 돌려준다. */
 export const searchStation = onCall({ secrets: [kakaoRestApiKey], timeoutSeconds: 15, memory: "256MiB", maxInstances: 5 }, async (request) => {
   const query = String((request.data as { query?: string })?.query ?? "").trim();
