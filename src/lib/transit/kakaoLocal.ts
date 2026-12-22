@@ -46,10 +46,20 @@ export function parseStationResults(docs: KakaoKeywordDoc[]): StationOption[] {
 
 export async function searchSubwayStations(apiKey: string, query: string): Promise<StationOption[]> {
   const q = new URLSearchParams({ query, category_group_code: "SW8", size: "15" });
-  const res = await fetch(`https://dapi.kakao.com/v2/local/search/keyword.json?${q.toString()}`, {
-    headers: { Authorization: `KakaoAK ${apiKey}` },
-  });
-  const text = await res.text();
+  const url = `https://dapi.kakao.com/v2/local/search/keyword.json?${q.toString()}`;
+  // 연결 실패·시간 초과만 1번 더 시도(카카오가 오류로 답하면 바로 실패)
+  let res: Response;
+  let text: string;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(url, { headers: { Authorization: `KakaoAK ${apiKey}` }, signal: AbortSignal.timeout(5000) });
+      text = await res.text();
+      break;
+    } catch (e) {
+      if (attempt >= 1) throw e;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
   if (!res.ok) throw new Error(`Kakao local ${res.status}: ${text.slice(0, 200)}`);
   return parseStationResults((JSON.parse(text) as { documents: KakaoKeywordDoc[] }).documents ?? []);
 }

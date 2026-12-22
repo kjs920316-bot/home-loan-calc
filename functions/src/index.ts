@@ -18,6 +18,7 @@ import { GOOGLE_WEB_CLIENT_ID, PAYMENT_READY, RC_ANDROID_PUBLIC_KEY, currentLedg
 import { PaymentError, paidKey, runPaid } from "./paymentRules";
 import { loadAdminSummary, track } from "./stats";
 import { searchSubwayStations } from "./lib/transit/kakaoLocal";
+import { noteNetworkFailure, noteNetworkOk } from "./selfHeal";
 
 initializeApp();
 
@@ -158,9 +159,11 @@ export const diagnosePlus = onCall(
           if (kakaoErrors >= 3) return { minutes: null, transfers: null };
           try {
             const s = summarizeTransit(await fetchTransitRoute(key, from, to, () => (c.kakao = (c.kakao ?? 0) + 1)));
+            noteNetworkOk();
             return { minutes: s.minutes, transfers: s.transfers };
           } catch (e) {
             kakaoErrors++;
+            if (!(e instanceof KakaoApiError)) noteNetworkFailure("diagnosePlus");
             c.kakaoErr = kakaoErrors;
             console.warn("[diagnosePlus] kakao", e instanceof KakaoApiError ? e.httpStatus : String(e));
             return { minutes: null, transfers: null };
@@ -235,9 +238,13 @@ export const searchStation = onCall({ secrets: [kakaoRestApiKey], timeoutSeconds
   const query = String((request.data as { query?: string })?.query ?? "").trim();
   if (query.length < 1 || query.length > 30) throw new HttpsError("invalid-argument", "역 이름을 1~30자로 입력해 주세요.");
   try {
-    return { stations: await searchSubwayStations(kakaoRestApiKey.value(), query) };
+    const stations = await searchSubwayStations(kakaoRestApiKey.value(), query);
+    noteNetworkOk();
+    return { stations };
   } catch (e) {
     console.warn("[searchStation]", String(e));
+    // "Kakao local 4xx/5xx"는 카카오가 답한 것 → 연결 문제 아님
+    if (!String(e).includes("Kakao local ")) noteNetworkFailure("searchStation");
     throw new HttpsError("unavailable", "역 검색에 실패했어요. 잠시 후 다시 시도해 주세요.");
   }
 });
