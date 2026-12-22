@@ -254,7 +254,7 @@ export const unlinkAccount = onCall({ timeoutSeconds: 20, memory: "256MiB", maxI
  */
 const APP_UPDATE = {
   minVersionCode: 0,
-  latestVersionCode: 35,
+  latestVersionCode: 36,
   title: null as string | null,
   message: null as string | null,
 };

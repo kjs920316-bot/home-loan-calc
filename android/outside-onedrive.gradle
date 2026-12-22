@@ -1,0 +1,1 @@
+allprojects { p -> p.layout.buildDirectory.set(new File(System.getenv("LOCALAPPDATA") + "/naechimban-build/" + (p.path == ":" ? "root" : p.path.replace(":", "")))) }
