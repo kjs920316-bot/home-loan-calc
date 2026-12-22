@@ -90,7 +90,17 @@ function pushMap<K, V>(m: Map<K, V[]>, k: K, v: V) {
   else m.set(k, [v]);
 }
 
-export function joinKaptToRtms(rtms: RtmsJoinInput[], kapt: KaptJoinInput[]): Map<string, JoinResult> {
+/**
+ * opts.requireName: 어느 단계로 찾든 이름(joinName)이 같을 때만 연결하고 임대 이름은 뺀다.
+ * 부동산원 보충분(2차 연결)용 — 부동산원은 한 필지의 여러 단지를 한 단지로 묶어 둔 경우가 있어
+ * (월계동 미성·미륭·삼호3 → "미성" 하나) 지번만 맞으면 다른 단지 세대수가 붙는다(2026-12-22 실측).
+ */
+export function joinKaptToRtms(
+  rtms: RtmsJoinInput[],
+  kapt: KaptJoinInput[],
+  opts: { requireName?: boolean } = {}
+): Map<string, JoinResult> {
+  if (opts.requireName) kapt = kapt.filter((k) => !isRentalName(k.kaptName));
   const byJibun = new Map<string, KaptJoinInput[]>();
   const byMain = new Map<string, KaptJoinInput[]>();
   const byName = new Map<string, KaptJoinInput[]>();
@@ -108,8 +118,11 @@ export function joinKaptToRtms(rtms: RtmsJoinInput[], kapt: KaptJoinInput[]): Ma
   }
 
   const out = new Map<string, JoinResult>();
-  const hit = (r: RtmsJoinInput, k: KaptJoinInput, method: JoinMethod) =>
+  const hit = (r: RtmsJoinInput, k: KaptJoinInput, method: JoinMethod): boolean => {
+    if (opts.requireName && joinName(k.kaptName) !== joinName(r.aptNm)) return false;
     out.set(r.aptSeq, { kaptCode: k.kaptCode, households: k.households, method });
+    return true;
+  };
 
   for (const r of rtms) {
     const name = joinName(r.aptNm);
@@ -122,27 +135,15 @@ export function joinKaptToRtms(rtms: RtmsJoinInput[], kapt: KaptJoinInput[]): Ma
         break;
       }
     }
-    if (roadHit) {
-      hit(r, roadHit, "road");
-      continue;
-    }
+    if (roadHit && hit(r, roadHit, "road")) continue;
     const exact = r.jibun ? byJibun.get(`${r.sggCd}|${r.umdNm}|${r.jibun}`) : undefined;
-    if (exact?.length === 1) {
-      hit(r, exact[0], "jibun");
-      continue;
-    }
+    if (exact?.length === 1 && hit(r, exact[0], "jibun")) continue;
     if (exact && exact.length > 1) {
       const named = exact.filter((k) => joinName(k.kaptName) === name);
-      if (named.length === 1) {
-        hit(r, named[0], "jibun+name");
-        continue;
-      }
+      if (named.length === 1 && hit(r, named[0], "jibun+name")) continue;
     }
     const main = r.jibun ? byMain.get(`${r.sggCd}|${r.umdNm}|${mainJibun(r.jibun)}`) : undefined;
-    if (main?.length === 1) {
-      hit(r, main[0], "mainJibun");
-      continue;
-    }
+    if (main?.length === 1 && hit(r, main[0], "mainJibun")) continue;
     const byNm = byName.get(`${r.sggCd}|${r.umdNm}|${name}`);
     if (byNm?.length === 1) hit(r, byNm[0], "name");
     else if (byNm && byNm.length > 1) {

@@ -22,6 +22,8 @@ import { roadAddressKey } from "../academy/aggregate";
 
 export interface KaptIndexInput extends KaptJoinInput {
   doroJuso: string;
+  /** "reb-fill"이면 2차 연결에만 씀(kapt/seed.ts rebFillRowsToSeed) */
+  source?: string;
   /** 파일 seed 좌표(WGS84) — juso 매칭 실패 시 대체 */
   lat?: number;
   lng?: number;
@@ -41,7 +43,10 @@ export interface ComplexIndexEntry {
   /** 좌표 매칭 실패면 null — 통근 계산 불가 */
   lat: number | null;
   lng: number | null;
+  /** 최근 12개월 거래건수 — 세대수와 같은 단위(K-apt 단지 전체). 실거래 단지 여럿이 한 K-apt 단지면 합계(#29) */
   deals12m: number;
+  /** 합계와 다를 때만: 이 실거래 단지(aptSeq) 자체의 거래건수 */
+  ownDeals12m?: number;
   areas: AreaStat[];
   trend: ReturnType<typeof resolveDongTrend>;
   /** 반경 3km 입시·보습 학원 수와 색인 단지 중 상위 % — 단지 좌표가 없으면 null */
@@ -59,6 +64,10 @@ export interface ComplexIndexFile {
     joinedHouseholds: number;
     withCoords: number;
     withAcademy: number;
+    /** 부동산원 서울·경기 보충분으로 2차 연결된 실거래 단지 수 */
+    joinedViaRebFill?: number;
+    /** 거래건수를 같은 K-apt 단지끼리 합친 실거래 단지 수(#29) */
+    dealsMerged?: number;
   };
 }
 
@@ -152,8 +161,25 @@ export function buildComplexIndex(params: {
 }): { complexes: ComplexIndexEntry[]; stats: ComplexIndexFile["stats"] } {
   const { sigungu, kapt, coordIndex, countAcademies } = params;
   const rtms = sigungu.flatMap((s) => s.complexes);
-  const joined = joinKaptToRtms(rtms, kapt);
+  // 1차: K-apt(서울·경기 파일, API, 인천 부동산원). 2차: 1차에서 안 붙은 단지만 부동산원 서울·경기 보충분(#30·#42)
+  const primary = kapt.filter((k) => k.source !== "reb-fill");
+  const fill = kapt.filter((k) => k.source === "reb-fill");
+  const joined = joinKaptToRtms(rtms, primary);
+  const viaFill = fill.length
+    ? joinKaptToRtms(
+        rtms.filter((r) => !joined.has(r.aptSeq)),
+        fill,
+        { requireName: true }
+      )
+    : new Map();
+  for (const [seq, j] of viaFill) joined.set(seq, j);
   const kaptByCode = new Map(kapt.map((k) => [k.kaptCode, k]));
+  // #29: 실거래에선 여러 단지(aptSeq — "상계주공1(고층)"/"(저층)")인데 세대수는 한 단지 전체인 경우 → 거래건수를 합쳐 회전율에 씀
+  const dealsByKapt = new Map<string, number>();
+  for (const r of rtms) {
+    const j = joined.get(r.aptSeq);
+    if (j) dealsByKapt.set(j.kaptCode, (dealsByKapt.get(j.kaptCode) ?? 0) + r.deals12m);
+  }
 
   const complexes: ComplexIndexEntry[] = [];
   let withCoords = 0;
@@ -184,7 +210,8 @@ export function buildComplexIndex(params: {
         buildYear: c.buildYear,
         lat: coord?.lat ?? null,
         lng: coord?.lng ?? null,
-        deals12m: c.deals12m,
+        deals12m: dealsByKapt.get(j.kaptCode) ?? c.deals12m,
+        ...(dealsByKapt.get(j.kaptCode) !== c.deals12m ? { ownDeals12m: c.deals12m } : {}),
         areas: c.areas,
         trend: resolveDongTrend(dongTrend.get(c.umdNm), s.sigunguTrend),
         academy: ac,
@@ -198,6 +225,13 @@ export function buildComplexIndex(params: {
   for (const c of complexes) if (c.academy) c.academy.topPercent = tops.get(c.aptSeq)!.topPercent;
   return {
     complexes,
-    stats: { rtmsComplexes: rtms.length, joinedHouseholds: complexes.length, withCoords, withAcademy },
+    stats: {
+      rtmsComplexes: rtms.length,
+      joinedHouseholds: complexes.length,
+      withCoords,
+      withAcademy,
+      joinedViaRebFill: viaFill.size,
+      dealsMerged: complexes.filter((c) => c.ownDeals12m !== undefined).length,
+    },
   };
 }

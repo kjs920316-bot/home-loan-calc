@@ -1,4 +1,4 @@
-import { INCHEON_OLD_GU, incheonRowsToSeed, ggRowsToSeed, mergeSeed, parseCsv, seoulRowToSeed, type SeedBasic } from "../src/lib/kapt/seed";
+import { INCHEON_OLD_GU, incheonRowsToSeed, ggRowsToSeed, mergeSeed, parseCsv, rebFillRowsToSeed, seoulRowToSeed, type SeedBasic } from "../src/lib/kapt/seed";
 import { EXAM_PREP_REALM } from "../src/lib/academy/aggregate";
 import { fetchWithRetry } from "../src/lib/academy/client";
 import { examPrepPoints } from "../src/lib/academy/radius";
@@ -76,4 +76,31 @@ async function retryTests() {
   const threw = await fetchWithRetry("x", [1, 1], bad).then(() => false, () => true);
   check("NEIS 4xx는 재시도 안 함", threw && m === 1);
 }
+// 서울·경기 부동산원 보충(#30·#42)
+{
+  const reb = (o: Record<string, string>) => ({ 단지종류: "1", 세대수: "800", 사용승인일: "2001-01-01", ...o });
+  const rows = [
+    reb({ 단지고유번호: "R1 ", 필지고유번호: "1135010500106700000 ", 주소: "서울특별시 노원구 상계동 670", 단지명_공시가격: "새단지", 도로명주소: "노원로 1" }),
+    reb({ 단지고유번호: "R2", 필지고유번호: "4113510300100010000", 주소: "경기도 성남분당구 정자동 1", 단지명_공시가격: "겹침", 도로명주소: "정자일로 1-12" }),
+    reb({ 단지고유번호: "R3", 필지고유번호: "1135010500100020000", 주소: "서울특별시 노원구 상계동 2", 단지명_공시가격: "작음", 세대수: "120", 도로명주소: "노원로 2" }),
+    reb({ 단지고유번호: "R4", 필지고유번호: "4159012000100030000", 주소: "경기도 화성시 반송동 3", 단지명_공시가격: "동탄", 도로명주소: "동탄대로 3" }),
+    reb({ 단지고유번호: "R5", 필지고유번호: "4159012000100040000", 주소: "경기도 화성시 능동 4", 단지명_공시가격: "모름", 도로명주소: "없는로 4" }),
+    reb({ 단지고유번호: "R6", 필지고유번호: "2826010100100050000", 주소: "인천광역시 서구 금곡동 5", 단지명_공시가격: "인천", 도로명주소: "검단로 5" }),
+  ];
+  const names = new Map([["11350", "노원구"], ["41135", "성남시 분당구"], ["41597", "화성시 동탄구"]]);
+  const existing = [
+    { kaptCode: "A1", kaptName: "기존", bjdCode: "4113510300", households: 900, umdNm: "정자동", jibun: "", doroJuso: "경기도 성남시 분당구 정자일로 1-12", useDate: "", source: "gg-file", sourceDate: "" },
+  ] as SeedBasic[];
+  const f = rebFillRowsToSeed(rows, names, existing, (old, road) => (old === "41590" && road === "동탄대로|3|0" ? "41597" : null));
+  const codes = f.seeds.map((x) => x.kaptCode);
+  check("보충: 새 서울 단지 추가(코드·시군구·도로명)", codes.includes("REB-R1") && f.seeds[0].bjdCode === "1135010500" && f.seeds[0].doroJuso === "서울특별시 노원구 노원로 1" && f.seeds[0].source === "reb-fill");
+  check("보충: 기존 seed와 도로명 같으면 버림", !codes.includes("REB-R2") && f.skipped.duplicate === 1);
+  check("보충: 300세대 미만 버림", !codes.includes("REB-R3") && f.skipped.small === 1);
+  check("보충: 화성 옛 코드 → 도로명으로 새 구", codes.includes("REB-R4") && f.seeds.find((x) => x.kaptCode === "REB-R4")!.bjdCode.startsWith("41597") && f.remapped === 1);
+  check("보충: 새 구를 못 정하면 버림", !codes.includes("REB-R5") && f.skipped.oldCode === 1);
+  check("보충: 인천은 대상 아님", !codes.includes("REB-R6"));
+  const m3 = mergeSeed([], {}, new Map(f.seeds.map((x) => [x.kaptCode, x])));
+  check("보충분은 K-apt 목록에 없어도 유지", m3.fromSeed === f.seeds.length);
+}
+
 retryTests().then(() => process.exit(fail ? 1 : 0));

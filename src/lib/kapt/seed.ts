@@ -9,9 +9,12 @@
  *    단지코드·세대수·법정동주소(K-apt kaptAddr 형식, 지번 포함)·도로명주소. 월별 누적 → 단지별 최신 행.
  *  - 인천: 한국부동산원 단지 파일(data.go.kr 15106861, 전국, 이용허락범위 제한 없음). K-apt 코드가 없어
  *    자체 코드("REB-…")를 쓴다. 주소의 구는 2026-07 개편 전 이름이라 juso의 법정동으로 현재 구를 정한다.
+ *  - 서울·경기 보충: 같은 부동산원 파일에서 위 두 파일과 겹치지 않는 300세대 이상 아파트("reb-fill").
+ *    K-apt 연결이 안 된 실거래 단지에만 2차로 쓴다(2026-12-22, #30·#42).
  * 파일에 없거나 세대수가 0인 단지만 API로 받는다(functions/src/kaptBatch.ts).
  */
 import { parseKaptAddr, type KaptBasic } from "./client";
+import { roadKeyFromAddress } from "./join";
 import { BETA_SIGUNGU_CODES } from "../rtms/sigunguCodes";
 
 export interface SeedBasic extends KaptBasic {
@@ -127,6 +130,86 @@ export function incheonRowsToSeed(
   return out;
 }
 
+/** 부동산원 보충분의 최소 세대수 — pipeline.ts RELAXED_MIN_HOUSEHOLDS와 같게. 이보다 작은 단지는 어차피 후보가 못 됨. */
+export const REB_FILL_MIN_HOUSEHOLDS = 300;
+
+/**
+ * 서울·경기 보충(#30·#42, 2026-12-22): 부동산원 단지 파일 중 서울·경기 파일·K-apt에 없는 아파트.
+ * 시군구코드는 필지고유번호(PNU) 앞 5자리. sggNames에 없는 코드(개편 전 옛 코드 — 화성 41590 등)는 버린다.
+ * 기존 seed와 도로명 키나 시군구|동|지번이 같으면 같은 단지로 보고 버린다.
+ * 색인은 이걸 K-apt 연결이 실패한 실거래 단지에만 2차로 붙인다(complexIndex.ts) — 기존 연결은 바뀌지 않음.
+ */
+export function rebFillRowsToSeed(
+  rows: Record<string, string>[],
+  sggNames: Map<string, string>,
+  existing: SeedBasic[],
+  /** 옛 시군구코드(화성 41590) → 현재 코드. 도로명("자하문로33길|43|0")과 법정동명으로 정함. 못 정하면 null */
+  resolveOldCode?: (oldSgg: string, road: string, umdNm: string) => string | null
+): { seeds: SeedBasic[]; skipped: { oldCode: number; duplicate: number; small: number }; remapped: number } {
+  const roadKeys = new Set<string>();
+  const jibunKeys = new Set<string>();
+  for (const s of existing) {
+    const sgg = s.bjdCode.slice(0, 5);
+    const rk = roadKeyFromAddress(sgg, s.doroJuso);
+    if (rk) roadKeys.add(rk);
+    if (s.umdNm && s.jibun) jibunKeys.add(`${sgg}|${s.umdNm}|${s.jibun}`);
+  }
+  const seeds: SeedBasic[] = [];
+  const skipped = { oldCode: 0, duplicate: 0, small: 0 };
+  let remapped = 0;
+  for (const r of rows) {
+    const addr = (r["주소"] ?? "").trim();
+    const sido = addr.startsWith("서울") ? "서울특별시" : addr.startsWith("경기") ? "경기도" : "";
+    if (!sido || (r["단지종류"] ?? "").trim() !== "1") continue;
+    const households = Number(r["세대수"]) || 0;
+    if (households < REB_FILL_MIN_HOUSEHOLDS) {
+      skipped.small++;
+      continue;
+    }
+    let bjdCode = (r["필지고유번호"] ?? "").trim().slice(0, 10);
+    const origSgg = bjdCode.slice(0, 5);
+    const { umdNm, jibun } = parseKaptAddr(addr);
+    const road = (r["도로명주소"] ?? "").trim();
+    let sggNm = sggNames.get(bjdCode.slice(0, 5));
+    if (!sggNm && /^\d{10}$/.test(bjdCode) && resolveOldCode) {
+      const m = road.match(/^(\S+)\s+(\d+)(?:-(\d+))?/);
+      const now = resolveOldCode(bjdCode.slice(0, 5), m ? `${m[1]}|${Number(m[2])}|${Number(m[3] ?? 0)}` : "", umdNm.split(" ")[0]);
+      if (now && sggNames.has(now)) {
+        bjdCode = `${now}${bjdCode.slice(5)}`;
+        sggNm = sggNames.get(now);
+        remapped++;
+      }
+    }
+    if (!/^\d{10}$/.test(bjdCode) || !sggNm) {
+      skipped.oldCode++;
+      continue;
+    }
+    const doroJuso = road ? `${sido} ${sggNm} ${road}` : "";
+    // 기존 seed(경기 파일 2026-05)는 화성이 옛 코드라 옛·새 코드 둘 다로 겹침을 본다
+    const dup = [origSgg, bjdCode.slice(0, 5)].some((sgg) => {
+      const rk = roadKeyFromAddress(sgg, doroJuso);
+      return (rk && roadKeys.has(rk)) || (umdNm && jibun && jibunKeys.has(`${sgg}|${umdNm}|${jibun}`));
+    });
+    if (dup) {
+      skipped.duplicate++;
+      continue;
+    }
+    seeds.push({
+      kaptCode: `REB-${(r["단지고유번호"] ?? "").trim()}`,
+      kaptName: (r["단지명_공시가격"] || r["단지명_건축물대장"] || r["단지명_도로명주소"] || "").trim(),
+      bjdCode,
+      households,
+      umdNm,
+      jibun,
+      doroJuso,
+      useDate: (r["사용승인일"] ?? "").replace(/-/g, "").trim(),
+      source: "reb-fill",
+      sourceDate: "",
+    });
+  }
+  return { seeds, skipped, remapped };
+}
+
 /** 따옴표 있는 CSV까지 처리하는 최소 파서(경기 CSV용). 첫 줄 = 헤더 */
 export function parseCsv(text: string): Record<string, string>[] {
   const rows: string[][] = [];
@@ -167,7 +250,7 @@ export function parseCsv(text: string): Record<string, string>[] {
 /**
  * seed + API 캐시 + 현재 K-apt 목록 → 쓸 기본정보. API 값이 있으면 API 우선(지번이 있고 더 최신).
  * 목록의 bjdCode가 있으면 그걸로 덮는다 — 화성시처럼 행정구역이 바뀐 곳은 파일(2026-05) 코드가 옛 코드일 수 있음.
- * 목록에 없는 코드는 버린다(폐지·통합 단지). 단 부동산원 단지(인천)는 K-apt 목록과 무관하므로 항상 넣는다.
+ * 목록에 없는 코드는 버린다(폐지·통합 단지). 단 부동산원 단지(인천, 서울·경기 보충분)는 K-apt 목록과 무관하므로 항상 넣는다.
  */
 export function mergeSeed<T extends KaptBasic>(
   list: { kaptCode: string; bjdCode: string }[],
@@ -190,7 +273,7 @@ export function mergeSeed<T extends KaptBasic>(
     } else if (a) merged[l.kaptCode] = a;
   }
   for (const s of seed.values()) {
-    if (s.source !== "reb-file" || merged[s.kaptCode]) continue;
+    if ((s.source !== "reb-file" && s.source !== "reb-fill") || merged[s.kaptCode]) continue;
     merged[s.kaptCode] = s;
     fromSeed++;
   }

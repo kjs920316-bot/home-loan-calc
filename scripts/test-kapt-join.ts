@@ -1,3 +1,4 @@
+import { buildComplexIndex } from "../src/lib/premium/complexIndex";
 import { joinKaptToRtms, joinName, roadKeyFromAddress } from "../src/lib/kapt/join";
 import { parseKaptAddr } from "../src/lib/kapt/client";
 import { rtmsRoadKey } from "../src/lib/rtms/parseXml";
@@ -64,5 +65,49 @@ check("roadKey 부번", roadKeyFromAddress("41135", "경기도 성남시 분당�
 check("RTMS 도로명 없으면 빈 키", rtmsRoadKey({ roadNm: "", roadNmSggCd: "", roadNmBonbun: "", roadNmBubun: "", aptSeq: "1-1" }) === "");
 check("지번 끝 하이픈 무시", parseKaptAddr("경기도 파주시 동패동 2073- 파주운정우미린파크힐스").jibun === "2073");
 check("지번 부번 유지", parseKaptAddr("서울특별시 강남구 대치동 467-17 X").jibun === "467-17");
+
+// 부동산원 보충분 2차 연결: 이름까지 같아야
+const kapt3 = [
+  { kaptCode: "M", kaptName: "미성", bjdCode: "1135010200", households: 1620, umdNm: "월계동", jibun: "436", doroJuso: "" },
+  { kaptCode: "W", kaptName: "월계1단지(임대)", bjdCode: "1135010200", households: 2298, umdNm: "월계동", jibun: "500", doroJuso: "" },
+  { kaptCode: "Y", kaptName: "양지마을(1단지)(금호)", bjdCode: "4113510300", households: 918, umdNm: "수내동", jibun: "10", doroJuso: "" },
+];
+const rt3 = [
+  { aptSeq: "mi", sggCd: "11350", aptNm: "미성", umdNm: "월계동", jibun: "436" },
+  { aptSeq: "sh", sggCd: "11350", aptNm: "삼호3", umdNm: "월계동", jibun: "436" },
+  { aptSeq: "ju", sggCd: "11350", aptNm: "주공2", umdNm: "월계동", jibun: "500" },
+  { aptSeq: "ya", sggCd: "41135", aptNm: "양지마을(금호1)", umdNm: "수내동", jibun: "10" },
+];
+const loose = joinKaptToRtms(rt3, kapt3);
+const strict = joinKaptToRtms(rt3, kapt3, { requireName: true });
+check("기본 연결은 지번만 맞아도 붙음(기존 동작)", loose.get("sh")?.kaptCode === "M");
+check("requireName: 같은 지번 다른 이름은 안 붙임", !strict.has("sh") && strict.get("mi")?.kaptCode === "M");
+check("requireName: 임대 이름 제외", !strict.has("ju"));
+check("requireName: 끝 괄호 차이는 같은 이름", strict.get("ya")?.kaptCode === "Y");
+
+// #29: 실거래 단지 둘(고층·저층)이 한 K-apt 단지 → 거래건수 합계로 회전율 / 보충분은 2차로만
+{
+  const cx = (aptSeq: string, aptNm: string, jibun: string, deals12m: number) => ({
+    sggCd: "11350", sggNm: "노원구", aptSeq, aptNm, umdNm: "상계동", jibun, buildYear: 1988, deals12m, areas: [],
+  });
+  const snap = [{
+    sggCd: "11350", sggNm: "노원구", dongTrends: [], sigunguTrend: { changePercent: null, validCells: 0 }, rawCount: 0, cancelledCount: 0,
+    complexes: [cx("h", "상계주공1(고층)", "650", 152), cx("l", "상계주공1(저층)", "650", 10), cx("x", "새단지", "999", 30), cx("y", "다른이름", "999", 5)],
+  }];
+  const idx = buildComplexIndex({
+    sigungu: snap,
+    kapt: [
+      { kaptCode: "K1", kaptName: "상계주공1", bjdCode: "1135010500", households: 2064, umdNm: "상계동", jibun: "650", doroJuso: "" },
+      { kaptCode: "REB-1", kaptName: "새단지", bjdCode: "1135010500", households: 800, umdNm: "상계동", jibun: "999", doroJuso: "", source: "reb-fill" },
+    ],
+    coordIndex: new Map(),
+    countAcademies: () => 0,
+  });
+  const by = new Map(idx.complexes.map((c) => [c.aptSeq, c]));
+  check("#29 고층·저층 거래 합계", by.get("h")?.deals12m === 162 && by.get("l")?.deals12m === 162);
+  check("#29 단지 자체 거래건수 보존", by.get("h")?.ownDeals12m === 152 && by.get("l")?.ownDeals12m === 10);
+  check("보충분 2차 연결(이름 일치만)", by.get("x")?.households === 800 && !by.has("y") && idx.stats.joinedViaRebFill === 1);
+  check("합계 같으면 ownDeals12m 없음", by.get("x")?.ownDeals12m === undefined && idx.stats.dealsMerged === 2);
+}
 
 if (fail) process.exit(1);
