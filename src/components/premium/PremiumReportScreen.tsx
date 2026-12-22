@@ -2,11 +2,11 @@
 
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { logAnalyticsEvent } from "@/lib/analytics";
-import { reportToPdfBlob, reportToPngBlob, saveToDevice, shareOrDownload } from "@/lib/exportReport";
+import { reportToPdfBlob, saveReport, shareOrDownload } from "@/lib/exportReport";
 import type { PremiumReport } from "@/lib/premium/reportTypes";
 import PremiumReportView from "./PremiumReportView";
 
-type ExportKind = "save" | "image" | "pdf";
+type ExportKind = "save" | "share";
 
 export interface ReportScreenHandle {
   save: () => void;
@@ -33,17 +33,16 @@ export default function PremiumReportScreen({ report, saved, onSaved, ref }: {
     setBusy(kind);
     setError(null);
     try {
-      const blob = kind === "image" ? await reportToPngBlob(box.current) : await reportToPdfBlob(box.current);
-      const name = `매매진단플러스_${stamp.replace(/[.: ]/g, "")}${two(generated.getSeconds())}.${kind === "image" ? "png" : "pdf"}`;
-      if (kind === "save") setSavedTo(await saveToDevice(blob, name));
-      else await shareOrDownload(blob, name, "매매진단 플러스 리포트");
+      const base = `매매진단플러스_${stamp.replace(/[.: ]/g, "")}${two(generated.getSeconds())}`;
+      if (kind === "save") setSavedTo(await saveReport(box.current, base));
+      else await shareOrDownload(await reportToPdfBlob(box.current), `${base}.pdf`, "매매진단 플러스 리포트");
       onSaved();
       logAnalyticsEvent("premium_report_export", { kind });
     } catch (e) {
       // 공유 시트 취소도 여기로 옴 — 취소는 오류로 보이지 않게
       const msg = e instanceof Error ? e.message : "";
       if (!/cancel|abort/i.test(msg))
-        setError(kind === "save" ? "휴대폰에 저장하지 못했어요. 아래 'PDF로 공유'로 드라이브나 메신저에 보관해 주세요." : "공유하지 못했어요. 다시 시도해 주세요.");
+        setError(kind === "save" ? "저장하지 못했어요. 아래 '공유하기'로 카톡·메일·드라이브에 보관해 주세요." : "공유하지 못했어요. 다시 시도해 주세요.");
     } finally {
       setBusy(null);
     }
@@ -57,23 +56,23 @@ export default function PremiumReportScreen({ report, saved, onSaved, ref }: {
       disabled={busy !== null}
       className="w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white disabled:opacity-50"
     >
-      {busy === "save" ? "저장하는 중…" : saved ? "휴대폰에 다시 저장 (PDF)" : "휴대폰에 저장 (PDF)"}
+      {busy === "save" ? "저장하는 중…" : saved ? "앨범에 다시 저장" : "앨범에 저장"}
     </button>
   );
-  const share = (kind: "image" | "pdf", label: string) => (
+  const shareButton = (
     <button
       type="button"
-      onClick={() => run(kind)}
+      onClick={() => run("share")}
       disabled={busy !== null}
-      className="rounded-xl border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
+      className="w-full rounded-xl border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
     >
-      {busy === kind ? "만드는 중…" : label}
+      {busy === "share" ? "만드는 중…" : "공유하기 (카톡·메일 등, PDF)"}
     </button>
   );
   const status = (
     <div role="status" className="text-xs empty:hidden">
       {error && <p className="text-rose-600">{error}</p>}
-      {!error && savedTo && <p className="text-emerald-700">{savedTo}에 저장했어요.</p>}
+      {!error && savedTo && <p className="text-emerald-700">{savedTo} 저장했어요.</p>}
     </div>
   );
 
@@ -104,10 +103,7 @@ export default function PremiumReportScreen({ report, saved, onSaved, ref }: {
 
       <div className="space-y-2">
         {saveButton}
-        <div className="grid grid-cols-2 gap-2">
-          {share("image", "이미지로 공유")}
-          {share("pdf", "PDF로 공유")}
-        </div>
+        {shareButton}
         {status}
       </div>
     </div>
