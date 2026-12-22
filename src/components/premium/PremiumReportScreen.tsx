@@ -42,7 +42,7 @@ export default function PremiumReportScreen({ report, saved, onSaved, ref }: {
       // 공유 시트 취소도 여기로 옴 — 취소는 오류로 보이지 않게
       const msg = e instanceof Error ? e.message : "";
       if (!/cancel|abort/i.test(msg))
-        setError(kind === "save" ? "저장하지 못했어요. 아래 '공유하기'로 카톡·메일·드라이브에 보관해 주세요." : "공유하지 못했어요. 다시 시도해 주세요.");
+        setError(kind === "save" ? "저장하지 못했어요. 아래 'PDF로 저장·공유'로 드라이브·카톡에 보관해 주세요." : "공유하지 못했어요. 다시 시도해 주세요.");
     } finally {
       setBusy(null);
     }
@@ -66,7 +66,7 @@ export default function PremiumReportScreen({ report, saved, onSaved, ref }: {
       disabled={busy !== null}
       className="w-full rounded-xl border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
     >
-      {busy === "share" ? "만드는 중…" : "공유하기 (카톡·메일 등, PDF)"}
+      {busy === "share" ? "만드는 중…" : "PDF로 저장·공유 (카톡·메일·드라이브)"}
     </button>
   );
   const status = (
