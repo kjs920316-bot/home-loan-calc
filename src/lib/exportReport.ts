@@ -75,17 +75,44 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob> {
 
 /** A4 세로 비율(여백 제외 194×281mm)로 자른 조각들. PDF 쪽과 같은 경계 */
 const PAGE_RATIO = 281 / 194;
+
+/** y에서 위로 올라가며 글자가 없는 줄(가로로 색이 거의 같은 줄)을 찾는다. 못 찾으면 y 그대로 → 글자가 반으로 잘리지 않게 */
+function quietRowAbove(canvas: HTMLCanvasElement, y: number, maxBack: number): number {
+  // 글자가 지나가지 않는 줄 = 바로 위·아래 줄과 픽셀이 거의 같은 줄.
+  // (카드 세로 테두리처럼 위아래로 이어지는 선은 같은 값이라 방해가 되지 않는다)
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return y;
+  const top = Math.max(1, y - maxBack);
+  const h = Math.min(canvas.height, y + 1) - (top - 1);
+  const { data } = ctx.getImageData(0, top - 1, canvas.width, h);
+  const rowW = canvas.width * 4;
+  const same = (a: number, b: number) => {
+    for (let x = 0; x < canvas.width; x += 2) {
+      const i = a * rowW + x * 4;
+      const j = b * rowW + x * 4;
+      if (Math.abs(data[i] + data[i + 1] + data[i + 2] - (data[j] + data[j + 1] + data[j + 2])) > 24) return false;
+    }
+    return true;
+  };
+  for (let row = h - 2; row >= 1; row--) {
+    if (same(row, row - 1) && same(row, row + 1)) return top - 1 + row;
+  }
+  return y;
+}
+
 function pageSlices(canvas: HTMLCanvasElement): HTMLCanvasElement[] {
-  const sliceH = Math.floor(canvas.width * PAGE_RATIO);
+  const fullH = Math.floor(canvas.width * PAGE_RATIO);
   const out: HTMLCanvasElement[] = [];
-  for (let y = 0; y < canvas.height; y += sliceH) {
-    const h = Math.min(sliceH, canvas.height - y);
+  for (let y = 0; y < canvas.height; ) {
+    const end = y + fullH >= canvas.height ? canvas.height : quietRowAbove(canvas, y + fullH, Math.floor(fullH * 0.2));
+    const h = Math.max(1, end - y);
     const slice = document.createElement("canvas");
     slice.width = canvas.width;
     slice.height = h;
     const ctx = slice.getContext("2d")!;
     ctx.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
     out.push(slice);
+    y += h;
   }
   return out;
 }
