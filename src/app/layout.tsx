@@ -23,7 +23,7 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     url: SITE_URL,
     siteName: TITLE,
-    images: [{ url: "/og-image-v2.png", width: 1024, height: 500 }],
+    images: [{ url: "/og-image-v3.png", width: 1200, height: 630 }],
     locale: "ko_KR",
     type: "website",
   },
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: TITLE,
     description: DESCRIPTION,
-    images: ["/og-image-v2.png"],
+    images: ["/og-image-v3.png"],
   },
 };
 

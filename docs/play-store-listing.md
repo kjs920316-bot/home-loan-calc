@@ -102,3 +102,9 @@ Play Console 획득 보고서에서 어디서 설치했는지 나눠 볼 수 있
 - Play 스토어: `store-assets/play-store-icon-v3-512.png` — 이미지 AI로 사용자가 생성("대출계산기" / 자산·소득·통근 돋보기 / "아파트찾기"). 투명 모서리·가장자리 번짐은 잘라내고 주변 색으로 채움. 원본 `store-assets/icon-candidates/icon-H-source.png`.
 - 휴대폰 홈 화면(적응형 아이콘): 전경 = 아이콘을 108dp 중 68dp 크기로 가운데, 배경 = 같은 그림을 흐리게 키운 것. 동그라미 모양 기기에서도 위아래 글자가 잘리지 않게 한 크기. 37 빌드부터 반영.
 - Play Console "AI 애셋 선언": 아이콘은 이미지 AI 생성이라 AI 라벨 지정. 스크린샷·그래픽 이미지는 실제 앱 화면을 코드로 배치한 것(생성형 이미지 모델 미사용).
+
+## 브랜딩 바꿀 때 같이 바꿀 곳 (사용자 규칙 2026-12-23)
+
+이름·아이콘·스토어 이미지·대표 문구가 바뀌면 전부 같이: Play 등록정보(이 문서·store-assets) / 안드로이드 이름(strings.xml·capacitor.config.ts)·mipmap 아이콘 / 웹 제목(layout.tsx·HomeTitle.tsx) / **링크 미리보기** `public/og-image-v*.png`(1200×630, 파일명 새로) / `src/app/favicon.ico`·`icon.png`·`apple-icon.png`. 배포 뒤 카카오 공유 디버거로 미리보기 캐시 초기화.
+
+- 2026-12-23: og-image-v3.png(1200×630, 원본 `store-assets/screenshot-src/og-image.html`), favicon·icon·apple-icon을 새 아이콘으로(전엔 Next.js 기본 N 로고).
