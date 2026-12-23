@@ -182,7 +182,7 @@ function CompareTable({ list }: { list: ReportComplex[] }) {
         ),
     },
     { label: "그중 이자", cell: (c) => (c.burden ? `${man(c.burden.interestWon)} (${c.burden.interestPercent}%)` : "—") },
-    { label: "거래 활성도", cell: (c) => (c.turnover ? `100집 중 ${Math.round(c.turnover.annualRatePercent)}집/년` : "—") },
+    { label: "거래 활성도", cell: (c) => (c.turnover ? (c.turnover.newBuild ? "신축(판단 보류)" : `100집 중 ${Math.round(c.turnover.annualRatePercent)}집/년`) : "—") },
   ];
   return (
     <div className="mb-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -260,7 +260,9 @@ function priorityRows(c: ReportComplex, priorities: string[]): (Row & { rank: nu
           sub: "직전 6개월과 비교 · 예측 아님",
         }
   );
-  if (c.turnover) {
+  if (c.turnover?.newBuild) {
+    rows.push({ label: "환금성", value: "입주 2년 이내라 거래량으로 판단하지 않아요", sub: "점수는 후보 단지 평균으로 계산" });
+  } else if (c.turnover) {
     const homes = Math.round(c.turnover.annualRatePercent);
     rows.push({ label: "환금성", value: `1년에 100집 중 ${homes < 1 ? "1집 미만" : `${homes}집`} 거래` });
   }

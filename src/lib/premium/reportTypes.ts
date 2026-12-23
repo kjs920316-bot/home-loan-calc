@@ -83,7 +83,8 @@ export interface ReportComplex {
   } | null;
 
   /** 연 거래건수 ÷ 세대수. 세대수 매칭 실패 시 null */
-  turnover: { annualRatePercent: number } | null;
+  /** newBuild: 준공 2년 이내라 손바뀜으로 판단하지 않음(점수는 후보 평균, #89) */
+  turnover: { annualRatePercent: number; newBuild?: boolean } | null;
 
   /** 같은 단지·같은 평형끼리 최근 6개월 vs 직전 6개월 중앙가 비교(정의C) */
   priceTrend: {

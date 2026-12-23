@@ -86,6 +86,8 @@ interface Candidate {
   lowWon: number | null;
   highWon: number | null;
   turnover: number;
+  /** 준공 NEW_BUILD_YEARS년 이내 — 손바뀜은 후보 평균 점수로 대신함(#89) */
+  newBuild: boolean;
   score: number;
   /** 0~100. 학원·가격흐름은 후보 안 백분위, 통근(조회 전엔 직선거리 추정)·손바뀜은 구간 점수 */
   pct: { academy: number | null; turnover: number; trend: number | null; commute: number | null };
@@ -134,6 +136,16 @@ export function withinAge(buildYear: number | null, minAgeYears: number, maxAgeY
   if (buildYear === null || buildYear <= 0) return false;
   const age = now.getFullYear() - buildYear;
   return age >= minAgeYears && (maxAgeYears === null || age <= maxAgeYears);
+}
+
+/**
+ * 신축 손바뀜 보정(#89, 사용자 결정 2026-12-23): 입주 직후엔 거래가 몰리거나(에드가휘경 2025 준공 349세대 12개월 313건)
+ * 거의 없어서 손바뀜으로 환금성을 판단하기 어렵다 → 준공 2년 이내는 손바뀜 점수를 후보 평균으로 준다.
+ * 빼고 다른 지표로 비중을 다시 나누면 환금성 1순위(비중 45%)일 때 점수가 크게 흔들려서 평균을 씀.
+ */
+export const NEW_BUILD_YEARS = 2;
+export function isNewBuild(buildYear: number | null, now: Date): boolean {
+  return buildYear !== null && buildYear > 0 && now.getFullYear() - buildYear <= NEW_BUILD_YEARS;
 }
 
 /** 손바뀜률(%) = 최근 12개월 거래건수 ÷ 세대수. 화면 표시와 점수가 어긋나지 않게 둘 다 소수 첫째 자리로 반올림한 값을 쓴다. */
@@ -238,7 +250,8 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
       outlierCount: cell.price.outlierCount,
       lowWon: cell.price.lowWon,
       highWon: cell.price.highWon,
-      turnover: c.deals12m / c.households,
+      turnover: c.deals12m / c.households, // 신축은 3단계에서 후보 평균으로 바꿈
+      newBuild: isNewBuild(c.buildYear, now),
       score: 0,
       pct: { academy: null, turnover: 0, trend: null, commute: null },
       funding: computeFundingAtPrice(cell.price.priceWon, answers, c.regionCode),
@@ -272,8 +285,14 @@ export async function runPremiumPipeline(index: ComplexIndexEntry[], input: Pipe
   const trends = big.map((p) => p.c.trend.changePercent).filter((v): v is number => v !== null).sort((a, b) => a - b);
   const academies = big.flatMap((p) => (p.c.academy ? [p.c.academy.count] : [])).sort((a, b) => a - b);
   const tags = answers.priorityTags;
+  // 신축은 점수·동점 정렬 모두 후보 평균으로(#89)
+  const settled = big.filter((p) => !p.newBuild);
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const avgTurnover = settled.length ? mean(settled.map((p) => turnoverScore(turnoverPercent(p.c.deals12m, p.c.households)))) : 50;
+  const avgRate = settled.length ? mean(settled.map((p) => p.turnover)) : 0;
   for (const p of big) {
-    p.pct.turnover = turnoverScore(turnoverPercent(p.c.deals12m, p.c.households));
+    if (p.newBuild) p.turnover = avgRate;
+    p.pct.turnover = p.newBuild ? avgTurnover : turnoverScore(turnoverPercent(p.c.deals12m, p.c.households));
     p.pct.trend = p.c.trend.changePercent === null ? null : percentileOf(trends, p.c.trend.changePercent);
     // 후보끼리 비교 — 수도권 전체 백분위를 쓰면 후보가 위쪽에 몰려 비중만큼 작동하지 않음(수치검증 2026-12-21)
     p.pct.academy = p.c.academy ? percentileOf(academies, p.c.academy.count) : null;
@@ -450,7 +469,7 @@ function reasonsOf(p: Candidate, tags: PriorityTag[]): string[] {
   const keys = (Object.keys(p.pct) as MetricKey[]).filter((k) => p.pct[k] !== null);
   const share = metricShares(tags, keys);
   return keys
-    .filter((k) => p.pct[k]! >= 50)
+    .filter((k) => p.pct[k]! >= 50 && !(k === "turnover" && p.newBuild))
     .sort((a, b) => share[b] * p.pct[b]! - share[a] * p.pct[a]!)
     .slice(0, 2)
     .flatMap((k) => {
@@ -485,7 +504,7 @@ function versusAbove(p: Candidate, above: Candidate, rank: number, tags: Priorit
       const t = `최근 집값 흐름이 ${Math.abs(d).toFixed(1)}%p`;
       return d > 0 ? [`${t} 높`, `${t} 높아요`] : [`${t} 낮`, `${t} 낮아요`];
     }
-    if (k === "turnover") return diff(k) > 0 ? ["거래가 더 활발하", "거래가 더 활발해요"] : ["거래가 더 뜸하", "거래가 더 뜸해요"];
+    if (k === "turnover") return p.newBuild || above.newBuild ? null : diff(k) > 0 ? ["거래가 더 활발하", "거래가 더 활발해요"] : ["거래가 더 뜸하", "거래가 더 뜸해요"];
     return null;
   };
   const pick = (list: MetricKey[]) => list.map(phrase).find((x): x is [string, string] => x !== null);
@@ -514,7 +533,7 @@ function toReportComplex(
   if (c.academy === null) weaknesses.push("학군: 학원 수 자료 없음");
   else if (p.pct.academy! < 30) weaknesses.push(`학군: 반경 3km 학원 ${c.academy.count.toLocaleString("ko-KR")}개로 후보 중 적은 편`);
   if (p.pct.trend !== null && p.pct.trend < 30) weaknesses.push("투자가치: 최근 집값 상승률이 후보 중 낮은 편");
-  if (p.pct.turnover < 30) weaknesses.push("환금성: 세대수에 비해 거래가 적은 편");
+  if (!p.newBuild && p.pct.turnover < 30) weaknesses.push("환금성: 세대수에 비해 거래가 적은 편");
   if (c.households < MIN_HOUSEHOLDS) weaknesses.push(`${MIN_HOUSEHOLDS}세대 미만 단지`);
   const age = c.buildYear ? now.getFullYear() - c.buildYear : null;
   if (age !== null && age >= 30) weaknesses.push(`준공 ${age}년차`);
@@ -550,7 +569,7 @@ function toReportComplex(
         ? { destinationLabel: workplace.label, minutes: p.commute.minutes, transfers: p.commute.transfers ?? 0 }
         : null,
     academy: c.academy,
-    turnover: { annualRatePercent: turnoverPercent(c.deals12m, c.households) },
+    turnover: { annualRatePercent: turnoverPercent(c.deals12m, c.households), ...(p.newBuild ? { newBuild: true } : {}) },
     priceTrend: {
       changePercent: c.trend.changePercent,
       areaLabel: { own: c.umdNm, blendedWithSigungu: `${c.umdNm}·${c.sggNm}`, sigunguFallback: c.sggNm }[c.trend.sampleNote],

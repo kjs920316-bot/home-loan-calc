@@ -314,6 +314,35 @@ const index: ComplexIndexEntry[] = [
   check("직장 없으면 카카오 호출 0", called === 0);
   check("직장 없으면 통근 null", r2.complexes.every((c) => c.commute === null) && r2.commuteLimitMinutes === null);
 
+  // #89 신축(준공 2년 이내)은 손바뀜 점수 = 후보 평균, 화면엔 판단 보류
+  const liq = { ...answers, priorityTags: ["liquidity" as const] };
+  const nb = await runPremiumPipeline(
+    [
+      cx({ aptSeq: "OLD_HI", deals12m: 100 }), // 10% → 100점
+      cx({ aptSeq: "OLD_LO", deals12m: 20 }), // 2% → 20점
+      cx({ aptSeq: "NEW", buildYear: 2025, deals12m: 900 }), // 90%지만 평균 60점
+    ],
+    { answers: liq, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }), now: new Date("2026-12-23T00:00:00Z") }
+  );
+  const byName = (n: string) => nb.complexes.find((c) => c.name === n)!;
+  const nNew = byName("NEW");
+  check("신축: 화면에 판단 보류 표시", nNew.turnover?.newBuild === true && byName("OLD_HI").turnover?.newBuild === undefined);
+  check(
+    "신축: 점수는 평균이라 두 기존 단지 사이",
+    nNew.fitScore < byName("OLD_HI").fitScore && nNew.fitScore > byName("OLD_LO").fitScore,
+    `${byName("OLD_HI").fitScore} / ${nNew.fitScore} / ${byName("OLD_LO").fitScore}`
+  );
+  check("신축: 환금성 이유·약점 문구 없음", !nNew.reasons.some((x) => x.includes("환금성")) && !nNew.weaknesses.some((x) => x.includes("환금성")));
+  const nb2 = await runPremiumPipeline([cx({ aptSeq: "OLD3", buildYear: 2023, deals12m: 20 })], { answers: liq, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }), now: new Date("2026-12-23T00:00:00Z") });
+  // 동점이면 손바뀜률로 정렬 — 신축은 후보 평균(5.45%)이라 5.9%와 5.0% 사이
+  const tie = await runPremiumPipeline(
+    [cx({ aptSeq: "T_HI", deals12m: 59 }), cx({ aptSeq: "T_LO", deals12m: 50 }), cx({ aptSeq: "T_NEW", buildYear: 2026, deals12m: 0 })],
+    { answers: liq, workplace: null, commuteLimitMinutes: null, getCommute: async () => ({ minutes: 1, transfers: 0 }), now: new Date("2026-12-23T00:00:00Z") }
+  );
+  const order = tie.complexes.map((c) => `${c.name}:${c.fitScore}`).join(",");
+  check("신축: 동점 정렬도 평균 손바뀜률(가운데)", tie.complexes.map((c) => c.name).join() === "T_HI,T_NEW,T_LO", order);
+  check("준공 3년차는 신축 아님", nb2.complexes[0].turnover?.newBuild === undefined);
+
   if (fail) process.exit(1);
   console.log("\n총 전부 통과");
 })();
