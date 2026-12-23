@@ -11,9 +11,9 @@ import { SAMPLE_REPORT } from "@/lib/premium/sampleReport";
 import { PRIORITY_TAGS, areaRangeLabel, type PremiumAnswers } from "@/lib/premium/types";
 import { formatShortWon } from "@/lib/money";
 import PremiumReportView from "./PremiumReportView";
+import { playUrlFrom } from "@/lib/playStore";
 
 const PRIMARY = "w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white disabled:bg-slate-300";
-const PLAY_URL = "https://play.google.com/store/apps/details?id=com.jakehomeloan.naechimban";
 /** 만들기를 끝냈거나, 요청은 보냈는데 이용권이 0이 된 경우(차감 뒤 응답을 못 받음). 이용권이 남아 있으면 아직 차감 전일 수 있다 */
 const canResume = (answers: PremiumAnswers, balance: number) => {
   const last = sameRequest(answers);
@@ -235,7 +235,7 @@ export default function PremiumCheckout({ answers, hasOpenReport, onReport }: {
     action = (
       <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
         리포트는{" "}
-        <a href={PLAY_URL} className="font-semibold text-blue-700 underline">
+        <a href={playUrlFrom("web", "plus_checkout")} className="font-semibold text-blue-700 underline">
           안드로이드 앱
         </a>
         에서 만들 수 있어요.

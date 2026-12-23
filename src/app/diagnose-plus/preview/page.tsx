@@ -4,6 +4,7 @@ import { SAMPLE_REPORT } from "@/lib/premium/sampleReport";
 
 export const metadata = {
   title: "부동산 매매진단 플러스 — 리포트 가안 (예시 데이터)",
+  robots: { index: false },
 };
 
 /** 리포트 화면 가안 확인용. 메인/결과 화면에서 링크하지 않음 — 직접 URL로만 접근. */

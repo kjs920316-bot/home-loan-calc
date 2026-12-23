@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { checkAppVersion, type AppVersionInfo } from "@/lib/premium/api";
+import { PLAY_URL } from "@/lib/playStore";
 
-const PLAY_URL = "https://play.google.com/store/apps/details?id=com.jakehomeloan.naechimban";
 const SNOOZE_KEY = "updateNoticeSnoozedDay";
 const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD(기기 시간대)
 

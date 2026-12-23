@@ -1,4 +1,5 @@
 import Link from "next/link";
+import GetAppBanner from "@/components/GetAppBanner";
 import HomeTitle from "@/components/HomeTitle";
 import MyReportsCard from "@/components/premium/MyReportsCard";
 
@@ -23,6 +24,7 @@ export default function Home() {
       <main className="w-full max-w-md">
         <HomeTitle />
         <p className="mb-6 text-sm text-slate-500">원하는 기능을 선택해주세요</p>
+        <GetAppBanner />
 
         <div className="space-y-3">
           <MenuCard

@@ -2,7 +2,8 @@ import Link from "next/link";
 import QuestionFlow from "@/components/QuestionFlow";
 
 export const metadata = {
-  title: "부동산 매매진단 — 매매·전세 가능 여부 진단",
+  title: "대출한도 계산기(LTV·DSR) — 매매·전세 가능 여부 진단 | 부동산 매매진단",
+  description: "보유 현금·소득·주택 보유 여부로 주택담보대출 한도(LTV·DSR, 스트레스 DSR)와 취득세·총 필요자금, 매매·전세 가능 여부를 계산해요.",
 };
 
 export default function DiagnosePage() {

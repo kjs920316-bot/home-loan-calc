@@ -10,8 +10,9 @@ const geistMono = Geist_Mono({
 });
 
 const SITE_URL = "https://home-loan-calc-eosin.vercel.app";
-const TITLE = "부동산 매매진단";
-const DESCRIPTION = "몇 가지 질문으로 내 대출 한도와 매매·전세 가능 여부, 월 상환액까지 확인해보세요.";
+const TITLE = "LTV·DSR 대출계산기 - 내 예산 아파트 찾기 | 부동산 매매진단";
+const DESCRIPTION =
+  "보유 현금과 연봉으로 주택담보대출 한도(LTV·DSR)·대출이자·월 상환액·취득세를 계산하고, 그 예산으로 살 수 있는 서울·경기·인천 아파트를 실거래가로 찾아보세요.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

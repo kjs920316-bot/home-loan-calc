@@ -2,7 +2,8 @@ import GuardedLink from "@/components/ui/GuardedLink";
 import PremiumQuestionFlow from "@/components/PremiumQuestionFlow";
 
 export const metadata = {
-  title: "부동산 매매진단 플러스 — 내 조건에 맞는 아파트 찾기 (오픈 베타)",
+  title: "내 예산 아파트 찾기 — 서울·경기·인천 실거래가 (오픈 베타 무료) | 부동산 매매진단 플러스",
+  description: "보유 현금·세전 연소득·희망 가격대·평형·직장역을 넣으면 조건에 맞는 아파트 단지와 출퇴근 시간, 학원 수, 필요한 대출·부족한 금액을 보여줘요.",
 };
 
 export default function DiagnosePlusPage() {
